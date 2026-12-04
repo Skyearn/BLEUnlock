@@ -102,11 +102,3 @@ enum AutomaticLockSafety {
         return reason
     }
 }
-
-enum PresenceWakePolicy {
-    static func shouldWakeDisplay(wakeOnProximity: Bool,
-                                  displaySleep: Bool,
-                                  systemSleep: Bool) -> Bool {
-        wakeOnProximity && displaySleep && !systemSleep
-    }
-}

@@ -1579,27 +1579,31 @@ struct DeviceMenuItemView {
             pendingLockDeviceRSSI = nil
             cancelAutomaticLockChecks()
             guard ble.hasStableUnlockEvidence() else { return }
+            if let identifier = userNotificationID {
+                removeDeliveredNotification(identifier: identifier)
+                userNotificationID = nil
+            }
+            if let notification = userNotification {
+                NSUserNotificationCenter.default.removeDeliveredNotification(notification)
+                userNotification = nil
+            }
+            if PresenceWakePolicy.shouldWakeDisplay(
+                wakeOnProximity: prefs.bool(forKey: "wakeOnProximity"),
+                displaySleep: displaySleep,
+                systemSleep: systemSleep
+            ) {
+                pendingUnlockDevice = device
+                pendingUnlockDeviceRSSI = deviceRSSI
+                let now = Date().timeIntervalSince1970
+                if now - lastDisplayWakeRequestAt >= minimumWakeRequestInterval {
+                    print("Waking display")
+                    lastDisplayWakeRequestAt = now
+                    wakeDisplay()
+                } else {
+                    print("Skipping wake display retry while display wake is still pending")
+                }
+            }
             if ble.unlockRSSI != ble.UNLOCK_DISABLED {
-                if let identifier = userNotificationID {
-                    removeDeliveredNotification(identifier: identifier)
-                    userNotificationID = nil
-                }
-                if let notification = userNotification {
-                    NSUserNotificationCenter.default.removeDeliveredNotification(notification)
-                    userNotification = nil
-                }
-                if displaySleep && !systemSleep && prefs.bool(forKey: "wakeOnProximity") {
-                    pendingUnlockDevice = device
-                    pendingUnlockDeviceRSSI = deviceRSSI
-                    let now = Date().timeIntervalSince1970
-                    if now - lastDisplayWakeRequestAt >= minimumWakeRequestInterval {
-                        print("Waking display")
-                        lastDisplayWakeRequestAt = now
-                        wakeDisplay()
-                    } else {
-                        print("Skipping wake display retry while display wake is still pending")
-                    }
-                }
                 tryUnlockScreen(device: device, deviceRSSI: deviceRSSI)
             }
         } else {

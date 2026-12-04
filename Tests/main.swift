@@ -147,4 +147,13 @@ check(AutomaticLockSafety.reason(evidence: [neverSeen], requireAllAway: true,
                                 lockOnSignalLoss: false) == nil,
       "Opting out of signal-loss locking must also cover startup timeouts")
 
+check(PresenceWakePolicy.shouldWakeDisplay(wakeOnProximity: true, displaySleep: true, systemSleep: false),
+      "Wake on proximity must not depend on RSSI unlock being enabled")
+check(!PresenceWakePolicy.shouldWakeDisplay(wakeOnProximity: false, displaySleep: true, systemSleep: false),
+      "Wake on proximity must remain disabled when the user turns it off")
+check(!PresenceWakePolicy.shouldWakeDisplay(wakeOnProximity: true, displaySleep: false, systemSleep: false),
+      "Wake on proximity must not fire while the display is already awake")
+check(!PresenceWakePolicy.shouldWakeDisplay(wakeOnProximity: true, displaySleep: true, systemSleep: true),
+      "Wake on proximity must not try to wake a system that is asleep")
+
 print("Passed \(checks) proximity and activity-safety checks")

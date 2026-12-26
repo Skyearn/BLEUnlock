@@ -63,3 +63,5 @@
 "trigger_log_reason_wake" = "Uyanmadan sonra aygıt yakında";
 "trigger_log_reason_screensaver" = "Ekran koruyucu sırasında aygıt yakında";
 "trigger_log_method_watch" = "Apple Watch kilit açma istemi";
+"trigger_log_rssi" = "Sinyal %d dBm";
+"trigger_log_rssi_unavailable" = "Sinyal okuması yok";

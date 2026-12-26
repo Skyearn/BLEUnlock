@@ -63,3 +63,5 @@
 "trigger_log_reason_wake" = "Enhed tæt på efter opvågning";
 "trigger_log_reason_screensaver" = "Enhed tæt på under pauseskærm";
 "trigger_log_method_watch" = "Apple Watch-oplåsningsprompt";
+"trigger_log_rssi" = "Signal %d dBm";
+"trigger_log_rssi_unavailable" = "Ingen signalværdi";

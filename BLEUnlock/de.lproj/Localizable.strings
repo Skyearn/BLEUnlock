@@ -63,3 +63,5 @@
 "trigger_log_reason_wake" = "Gerät nach dem Aufwachen in der Nähe";
 "trigger_log_reason_screensaver" = "Gerät während des Bildschirmschoners in der Nähe";
 "trigger_log_method_watch" = "Apple-Watch-Entsperrhinweis";
+"trigger_log_rssi" = "Signal %d dBm";
+"trigger_log_rssi_unavailable" = "Kein Signalwert";

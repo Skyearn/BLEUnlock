@@ -73,3 +73,5 @@
 "trigger_log_reason_wake" = "復帰後にデバイスが近づいた";
 "trigger_log_reason_screensaver" = "スクリーンセーバー中にデバイスが近づいた";
 "trigger_log_method_watch" = "Apple Watch アンロックの案内";
+"trigger_log_rssi" = "信号 %d dBm";
+"trigger_log_rssi_unavailable" = "信号値なし";

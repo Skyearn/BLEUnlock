@@ -48,6 +48,30 @@ struct TriggerLogEntry: Codable, Equatable {
     var logic: Int
     var deviceName: String
     var deviceIdentifier: String
+    var rssi: Int?
+
+    init(timestamp: TimeInterval,
+         action: TriggerLogAction,
+         reason: TriggerLogReason,
+         method: TriggerLogMethod,
+         logic: Int,
+         deviceName: String,
+         deviceIdentifier: String,
+         rssi: Int? = nil) {
+        self.timestamp = timestamp
+        self.action = action
+        self.reason = reason
+        self.method = method
+        self.logic = logic
+        self.deviceName = deviceName
+        self.deviceIdentifier = deviceIdentifier
+        self.rssi = TriggerLogEntry.normalizedRSSI(rssi)
+    }
+
+    static func normalizedRSSI(_ rssi: Int?) -> Int? {
+        guard let rssi = rssi, rssi < 0 else { return nil }
+        return rssi
+    }
 }
 
 final class TriggerLogStore {

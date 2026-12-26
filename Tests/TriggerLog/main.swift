@@ -9,14 +9,16 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
 func makeEntry(at timestamp: TimeInterval,
                action: TriggerLogAction = .unlock,
                reason: TriggerLogReason = .close,
-               device: String = "iPhone") -> TriggerLogEntry {
+               device: String = "iPhone",
+               rssi: Int? = -64) -> TriggerLogEntry {
     TriggerLogEntry(timestamp: timestamp,
                     action: action,
                     reason: reason,
                     method: action == .unlock ? .password : .none,
                     logic: 0,
                     deviceName: device,
-                    deviceIdentifier: "aa-bb-cc-dd-ee-ff")
+                    deviceIdentifier: "aa-bb-cc-dd-ee-ff",
+                    rssi: rssi)
 }
 
 let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
@@ -38,7 +40,7 @@ check(store.entries.isEmpty, "A missing log file must start empty")
 
 let now = Date().timeIntervalSince1970
 store.append(makeEntry(at: now - 90_000, action: .lock, reason: .away, device: "old"), now: now)
-store.append(makeEntry(at: now - 3_600, device: "recent"), now: now)
+store.append(makeEntry(at: now - 3_600, device: "recent", rssi: -61), now: now)
 check(store.entries.map(\.deviceName) == ["recent"], "Default 1-day retention must drop entries older than 24 hours")
 let persistedAfterAppend = TriggerLogStore(fileURL: fileURL, defaults: defaults)
 check(persistedAfterAppend.entries.map(\.deviceName) == ["recent"],
@@ -65,6 +67,23 @@ check(reloaded.retention == .hours12, "Retention must survive process restart")
 check(reloaded.entries.map(\.deviceName) == store.entries.map(\.deviceName), "Log entries must survive process restart")
 check(reloaded.entries.contains(where: { $0.action == .lock && $0.reason == .lost }),
       "Lock entries must persist with their trigger condition")
+check(reloaded.entries.contains(where: { $0.deviceName == "recent" && $0.rssi == -61 }),
+      "Trigger RSSI must persist with the log entry")
+
+store.append(makeEntry(at: now - 60, action: .lock, reason: .manual, device: "Manual", rssi: nil), now: now)
+check(store.entries.contains(where: { $0.deviceName == "Manual" && $0.rssi == nil }),
+      "A trigger without RSSI must store a missing reading rather than inventing a value")
+check(TriggerLogEntry.normalizedRSSI(0) == nil && TriggerLogEntry.normalizedRSSI(12) == nil,
+      "Invalid RSSI values must be treated as missing")
+
+let legacyURL = tempRoot.appendingPathComponent("legacy-trigger-log.json")
+let legacyJSON = """
+[{"timestamp":\(now - 30),"action":"unlock","reason":"close","method":"password","logic":0,"deviceName":"legacy","deviceIdentifier":"aa"}]
+"""
+try! legacyJSON.data(using: .utf8)!.write(to: legacyURL)
+let legacyStore = TriggerLogStore(fileURL: legacyURL, defaults: defaults)
+check(legacyStore.entries.count == 1 && legacyStore.entries[0].rssi == nil,
+      "Older log files without RSSI must still load")
 
 defaults.set(123, forKey: TriggerLogRetention.defaultsKey)
 let fallback = TriggerLogStore(fileURL: tempRoot.appendingPathComponent("missing.json"), defaults: defaults)

@@ -1664,6 +1664,7 @@ struct DeviceMenuItemView {
                           reason: triggerLogReason(from: reason.rawValue),
                           method: .none,
                           device: device,
+                          deviceRSSI: deviceRSSI,
                           logic: ble.lockDeviceLogic.rawValue)
             notifyUser(reason.rawValue)
             runScript(reason.rawValue, device: device, deviceRSSI: deviceRSSI)
@@ -1810,6 +1811,7 @@ struct DeviceMenuItemView {
                                reason: self.resolvedUnlockTriggerReason(reason),
                                method: .password,
                                device: device,
+                               deviceRSSI: deviceRSSI,
                                logic: self.ble.unlockDeviceLogic.rawValue)
             self.playNowPlaying()
             self.runScript("unlocked", device: device, deviceRSSI: deviceRSSI)
@@ -1862,6 +1864,7 @@ struct DeviceMenuItemView {
                       reason: resolvedUnlockTriggerReason(reason),
                       method: .watch,
                       device: device,
+                      deviceRSSI: deviceRSSI,
                       logic: ble.unlockDeviceLogic.rawValue)
         if watchUnlockAttempts < watchUnlockMaxAttempts {
             // tryUnlockScreen re-checks isScreenLocked() and stops once unlocked.
@@ -2398,7 +2401,7 @@ struct DeviceMenuItemView {
         guard !isScreenLocked() else { return }
         manualLock = true
         pauseNowPlaying()
-        recordTrigger(action: .lock, reason: .manual, method: .none, device: nil, logic: ble.lockDeviceLogic.rawValue)
+        recordTrigger(action: .lock, reason: .manual, method: .none, device: nil, deviceRSSI: nil, logic: ble.lockDeviceLogic.rawValue)
         lockOrSaveScreenAsync()
     }
 
@@ -2406,6 +2409,7 @@ struct DeviceMenuItemView {
                        reason: TriggerLogReason,
                        method: TriggerLogMethod,
                        device: UUID?,
+                       deviceRSSI: Int?,
                        logic: Int) {
         let resolvedDevice = triggerDeviceUUID(preferred: device, action: action)
         let deviceName: String
@@ -2427,11 +2431,25 @@ struct DeviceMenuItemView {
             method: method,
             logic: logic,
             deviceName: deviceName,
-            deviceIdentifier: deviceIdentifier
+            deviceIdentifier: deviceIdentifier,
+            rssi: resolvedTriggerRSSI(deviceRSSI, device: resolvedDevice, reason: reason)
         ))
         if triggerLogWindow?.window?.isVisible == true {
             reloadTriggerLogWindow()
         }
+    }
+
+    func resolvedTriggerRSSI(_ deviceRSSI: Int?, device: UUID?, reason: TriggerLogReason) -> Int? {
+        if reason == .manual {
+            return nil
+        }
+        if let rssi = TriggerLogEntry.normalizedRSSI(deviceRSSI) {
+            return rssi
+        }
+        if let device = device {
+            return TriggerLogEntry.normalizedRSSI(ble.monitoredStates[device]?.lastRSSI)
+        }
+        return nil
     }
 
     func triggerDeviceUUID(preferred: UUID?, action: TriggerLogAction) -> UUID? {
@@ -2518,7 +2536,14 @@ struct DeviceMenuItemView {
         } else {
             device = "\(entry.deviceName) (\(entry.deviceIdentifier))"
         }
-        return "\(time)  \(triggerLogConditionText(entry))  \(device)"
+        return "\(time)  \(triggerLogConditionText(entry))  \(device)  \(triggerLogRSSIText(entry))"
+    }
+
+    func triggerLogRSSIText(_ entry: TriggerLogEntry) -> String {
+        if let rssi = TriggerLogEntry.normalizedRSSI(entry.rssi) {
+            return String(format: t("trigger_log_rssi"), rssi)
+        }
+        return t("trigger_log_rssi_unavailable")
     }
 
     func reloadTriggerLogWindow() {

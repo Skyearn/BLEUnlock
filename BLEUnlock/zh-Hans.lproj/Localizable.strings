@@ -89,3 +89,5 @@
 "trigger_log_reason_wake" = "唤醒后设备靠近";
 "trigger_log_reason_screensaver" = "屏保期间设备靠近";
 "trigger_log_method_watch" = "Apple Watch 解锁提示";
+"trigger_log_rssi" = "信号 %d dBm";
+"trigger_log_rssi_unavailable" = "无信号读数";

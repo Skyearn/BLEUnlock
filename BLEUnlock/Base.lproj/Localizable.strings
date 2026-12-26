@@ -89,3 +89,5 @@
 "trigger_log_reason_wake" = "Device near after wake";
 "trigger_log_reason_screensaver" = "Device near during screensaver";
 "trigger_log_method_watch" = "Apple Watch unlock prompt";
+"trigger_log_rssi" = "Signal %d dBm";
+"trigger_log_rssi_unavailable" = "No signal reading";

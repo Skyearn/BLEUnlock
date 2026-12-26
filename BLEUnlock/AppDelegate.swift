@@ -2540,10 +2540,15 @@ struct DeviceMenuItemView {
     }
 
     func triggerLogRSSIText(_ entry: TriggerLogEntry) -> String {
+        let text: String
         if let rssi = TriggerLogEntry.normalizedRSSI(entry.rssi) {
-            return String(format: t("trigger_log_rssi"), rssi)
+            text = String(format: t("trigger_log_rssi"), rssi)
+        } else {
+            text = t("trigger_log_rssi_unavailable")
         }
-        return t("trigger_log_rssi_unavailable")
+        // Keep the localized label and the dBm value together, including CJK wraps.
+        let glued = text.replacingOccurrences(of: " ", with: "\u{00A0}")
+        return glued.map(String.init).joined(separator: "\u{2060}")
     }
 
     func reloadTriggerLogWindow() {

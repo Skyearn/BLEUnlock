@@ -7,12 +7,12 @@ final class TriggerLogWindow: NSWindowController, NSWindowDelegate {
 
     convenience init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 400),
+            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 420),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.minSize = NSSize(width: 420, height: 240)
+        window.minSize = NSSize(width: 640, height: 240)
         window.isReleasedWhenClosed = false
         self.init(window: window)
         window.delegate = self
@@ -60,7 +60,7 @@ final class TriggerLogWindow: NSWindowController, NSWindowDelegate {
         textView.isEditable = false
         textView.isSelectable = true
         textView.drawsBackground = true
-        textView.font = NSFont.userFixedPitchFont(ofSize: NSFont.systemFontSize)
+        textView.font = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         textView.textContainerInset = NSSize(width: 8, height: 8)
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.containerSize = NSSize(width: scrollView.contentSize.width,

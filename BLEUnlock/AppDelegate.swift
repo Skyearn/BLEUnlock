@@ -157,6 +157,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
     let wakeSettingsMenu = NSMenu()
     let timeoutMenu = NSMenu()
     let lockDelayMenu = NSMenu()
+    let triggerLogMenu = NSMenu()
     let updateMenu = NSMenu()
     var updateMenuItem: NSMenuItem?
     var checkForUpdatesMenuItem: NSMenuItem?
@@ -186,12 +187,15 @@ struct DeviceMenuItemView {
     var pausedMediaApps: Set<ManagedMediaApp> = []
     let pausedMediaAppsLock = NSLock()
     var aboutBox: AboutBox? = nil
+    let triggerLogStore = TriggerLogStore()
+    var triggerLogWindow: TriggerLogWindow?
     var manualLock = false
     var unlockedAt = 0.0
     var inScreensaver = false
     var lastRSSI: Int? = nil
     var pendingUnlockDevice: UUID?
     var pendingUnlockDeviceRSSI: Int?
+    var pendingUnlockReason: String?
     var pendingLockDevice: UUID?
     var pendingLockDeviceRSSI: Int?
     var mainMenuIsOpen = false
@@ -278,6 +282,12 @@ struct DeviceMenuItemView {
                 } else {
                     item.state = .off
                 }
+            }
+        } else if menu == triggerLogMenu {
+            triggerLogStore.prune()
+            refreshTriggerLogMenu()
+            if triggerLogWindow?.window?.isVisible == true {
+                reloadTriggerLogWindow()
             }
         }
     }
@@ -1569,6 +1579,7 @@ struct DeviceMenuItemView {
         if shouldLock {
             pendingUnlockDevice = nil
             pendingUnlockDeviceRSSI = nil
+            pendingUnlockReason = nil
             pendingLockDevice = device
             pendingLockDeviceRSSI = deviceRSSI
             cancelUnlockTimers()
@@ -1594,6 +1605,7 @@ struct DeviceMenuItemView {
             ) {
                 pendingUnlockDevice = device
                 pendingUnlockDeviceRSSI = deviceRSSI
+                pendingUnlockReason = reason
                 let now = Date().timeIntervalSince1970
                 if now - lastDisplayWakeRequestAt >= minimumWakeRequestInterval {
                     print("Waking display")
@@ -1604,7 +1616,8 @@ struct DeviceMenuItemView {
                 }
             }
             if ble.unlockRSSI != ble.UNLOCK_DISABLED {
-                tryUnlockScreen(device: device, deviceRSSI: deviceRSSI)
+                pendingUnlockReason = reason
+                tryUnlockScreen(device: device, deviceRSSI: deviceRSSI, reason: reason)
             }
         } else {
             pendingLockDevice = nil
@@ -1647,6 +1660,11 @@ struct DeviceMenuItemView {
             cancelAutomaticLockChecks()
             pauseNowPlaying()
             lockOrSaveScreen()
+            recordTrigger(action: .lock,
+                          reason: triggerLogReason(from: reason.rawValue),
+                          method: .none,
+                          device: device,
+                          logic: ble.lockDeviceLogic.rawValue)
             notifyUser(reason.rawValue)
             runScript(reason.rawValue, device: device, deviceRSSI: deviceRSSI)
             return
@@ -1723,7 +1741,7 @@ struct DeviceMenuItemView {
         return now - sleepReference >= conservativeWakeSleepThreshold
     }
     
-    func tryUnlockScreen(retryCount: Int = 0, device: UUID? = nil, deviceRSSI: Int? = nil) {
+    func tryUnlockScreen(retryCount: Int = 0, device: UUID? = nil, deviceRSSI: Int? = nil, reason: String? = nil) {
         guard !manualLock else { return }
         guard ble.presence else { return }
         guard ble.hasStableUnlockEvidence() else { return }
@@ -1746,11 +1764,11 @@ struct DeviceMenuItemView {
             // Only dismiss a live screensaver outside the fragile wake window.
             if triggerWatchUnlock {
                 // Counted and throttled like every other Watch-unlock input.
-                triggerWatchUnlockInput(retryCount: retryCount, device: device, deviceRSSI: deviceRSSI)
+                triggerWatchUnlockInput(retryCount: retryCount, device: device, deviceRSSI: deviceRSSI, reason: reason)
                 return
             }
             sendEscapeKey()
-            scheduleWakeUnlock(after: screensaverEscapeRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
+            scheduleWakeUnlock(after: screensaverEscapeRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI, reason: reason)
             return
         } else if inScreensaver && recentlyWoke {
             print("Skipping Escape key during wake recovery")
@@ -1758,13 +1776,13 @@ struct DeviceMenuItemView {
 
         guard isScreenLocked() else {
             if (recentlyWoke || inScreensaver) && retryCount < wakeUnlockMaxRetries {
-                scheduleWakeUnlock(after: wakeUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
+                scheduleWakeUnlock(after: wakeUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI, reason: reason)
             }
             return
         }
 
         if triggerWatchUnlock {
-            triggerWatchUnlockInput(retryCount: retryCount, device: device, deviceRSSI: deviceRSSI)
+            triggerWatchUnlockInput(retryCount: retryCount, device: device, deviceRSSI: deviceRSSI, reason: reason)
             return
         }
 
@@ -1780,7 +1798,7 @@ struct DeviceMenuItemView {
                   self.checkAccessibility(showPrompt: false) else { return }
             guard self.isScreenLocked() else {
                 if (recentlyWoke || self.inScreensaver) && retryCount < self.wakeUnlockMaxRetries {
-                    self.scheduleWakeUnlock(after: self.wakeUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
+                    self.scheduleWakeUnlock(after: self.wakeUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI, reason: reason)
                 }
                 return
             }
@@ -1788,6 +1806,11 @@ struct DeviceMenuItemView {
             
             self.unlockedAt = Date().timeIntervalSince1970
             self.fakeKeyStrokes(password)
+            self.recordTrigger(action: .unlock,
+                               reason: self.resolvedUnlockTriggerReason(reason),
+                               method: .password,
+                               device: device,
+                               logic: self.ble.unlockDeviceLogic.rawValue)
             self.playNowPlaying()
             self.runScript("unlocked", device: device, deviceRSSI: deviceRSSI)
 
@@ -1799,7 +1822,7 @@ struct DeviceMenuItemView {
                     guard let self = self else { return }
                     self.postUnlockRetryTimer = nil
                     guard self.isScreenLocked() else { return }
-                    self.scheduleWakeUnlock(after: self.wakeUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
+                    self.scheduleWakeUnlock(after: self.wakeUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI, reason: reason)
                 })
             }
         })
@@ -1808,7 +1831,7 @@ struct DeviceMenuItemView {
     /// "Wake without unlocking" + "Trigger Apple Watch unlock": never type the
     /// password, only send a few harmless input events so the lock screen
     /// notices user activity and Apple Watch can unlock the Mac.
-    func triggerWatchUnlockInput(retryCount: Int, device: UUID?, deviceRSSI: Int?) {
+    func triggerWatchUnlockInput(retryCount: Int, device: UUID?, deviceRSSI: Int?, reason: String? = nil) {
         let now = Date().timeIntervalSince1970
         if now - lastWatchUnlockTriggerAt >= watchUnlockSessionWindow {
             watchUnlockAttempts = 0
@@ -1818,7 +1841,7 @@ struct DeviceMenuItemView {
         if inScreensaver && recentlyWoke() {
             print("Skipping Escape key during wake recovery")
             if retryCount < wakeUnlockMaxRetries {
-                scheduleWakeUnlock(after: watchUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
+                scheduleWakeUnlock(after: watchUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI, reason: reason)
             }
             return
         }
@@ -1827,7 +1850,7 @@ struct DeviceMenuItemView {
         // at most one input event per retry interval.
         let sinceLast = now - lastWatchUnlockTriggerAt
         if sinceLast < watchUnlockRetryDelay {
-            scheduleWakeUnlock(after: watchUnlockRetryDelay - sinceLast, retryCount: retryCount, device: device, deviceRSSI: deviceRSSI)
+            scheduleWakeUnlock(after: watchUnlockRetryDelay - sinceLast, retryCount: retryCount, device: device, deviceRSSI: deviceRSSI, reason: reason)
             return
         }
 
@@ -1835,9 +1858,14 @@ struct DeviceMenuItemView {
         watchUnlockAttempts += 1
         lastWatchUnlockTriggerAt = now
         sendWakeInputEvent()
+        recordTrigger(action: .unlock,
+                      reason: resolvedUnlockTriggerReason(reason),
+                      method: .watch,
+                      device: device,
+                      logic: ble.unlockDeviceLogic.rawValue)
         if watchUnlockAttempts < watchUnlockMaxAttempts {
             // tryUnlockScreen re-checks isScreenLocked() and stops once unlocked.
-            scheduleWakeUnlock(after: watchUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
+            scheduleWakeUnlock(after: watchUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI, reason: reason)
         }
     }
 
@@ -1883,12 +1911,12 @@ struct DeviceMenuItemView {
         completeSystemWakeRecovery()
     }
 
-    func scheduleWakeUnlock(after delay: TimeInterval, retryCount: Int = 0, device: UUID? = nil, deviceRSSI: Int? = nil) {
+    func scheduleWakeUnlock(after delay: TimeInterval, retryCount: Int = 0, device: UUID? = nil, deviceRSSI: Int? = nil, reason: String? = nil) {
         wakeUnlockTimer?.invalidate()
         wakeUnlockTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false, block: { [weak self] _ in
             guard let self = self else { return }
             self.wakeUnlockTimer = nil
-            self.tryUnlockScreen(retryCount: retryCount, device: device, deviceRSSI: deviceRSSI)
+            self.tryUnlockScreen(retryCount: retryCount, device: device, deviceRSSI: deviceRSSI, reason: reason)
         })
     }
 
@@ -1900,15 +1928,18 @@ struct DeviceMenuItemView {
         lastDisplayWakeRequestAt = 0
         let device = pendingUnlockDevice
         let deviceRSSI = pendingUnlockDeviceRSSI
+        let reason = pendingUnlockReason
         pendingUnlockDevice = nil
         pendingUnlockDeviceRSSI = nil
-        scheduleWakeUnlock(after: 0.75, device: device, deviceRSSI: deviceRSSI)
+        pendingUnlockReason = nil
+        scheduleWakeUnlock(after: 0.75, device: device, deviceRSSI: deviceRSSI, reason: reason)
     }
 
     @objc func onDisplaySleep() {
         print("display sleep")
         pendingUnlockDevice = nil
         pendingUnlockDeviceRSSI = nil
+        pendingUnlockReason = nil
         displaySleep = true
         cancelUnlockTimers()
         resetWatchUnlockAttempts()
@@ -1928,7 +1959,7 @@ struct DeviceMenuItemView {
             guard let self = self else { return }
             print("delayed system wake job")
             self.completeSystemWakeRecovery()
-            self.scheduleWakeUnlock(after: 1.0)
+            self.scheduleWakeUnlock(after: 1.0, reason: "wake")
         })
     }
     
@@ -1936,6 +1967,7 @@ struct DeviceMenuItemView {
         print("system sleep")
         pendingUnlockDevice = nil
         pendingUnlockDeviceRSSI = nil
+        pendingUnlockReason = nil
         pendingLockDevice = nil
         pendingLockDeviceRSSI = nil
         systemSleep = true
@@ -1952,6 +1984,7 @@ struct DeviceMenuItemView {
     @objc func onUnlock() {
         pendingUnlockDevice = nil
         pendingUnlockDeviceRSSI = nil
+        pendingUnlockReason = nil
         cancelUnlockTimers()
         resetWatchUnlockAttempts()
         // The system can unlock before the delayed wake-recovery timer fires.
@@ -2365,7 +2398,167 @@ struct DeviceMenuItemView {
         guard !isScreenLocked() else { return }
         manualLock = true
         pauseNowPlaying()
+        recordTrigger(action: .lock, reason: .manual, method: .none, device: nil, logic: ble.lockDeviceLogic.rawValue)
         lockOrSaveScreenAsync()
+    }
+
+    func recordTrigger(action: TriggerLogAction,
+                       reason: TriggerLogReason,
+                       method: TriggerLogMethod,
+                       device: UUID?,
+                       logic: Int) {
+        let resolvedDevice = triggerDeviceUUID(preferred: device, action: action)
+        let deviceName: String
+        let deviceIdentifier: String
+        if let uuid = resolvedDevice {
+            deviceName = monitoredDeviceTitle(uuid: uuid)
+            deviceIdentifier = monitoredDeviceIdentifier(uuid: uuid)
+        } else if reason == .manual {
+            deviceName = t("trigger_log_manual_device")
+            deviceIdentifier = ""
+        } else {
+            deviceName = t("trigger_log_unknown_device")
+            deviceIdentifier = ""
+        }
+        triggerLogStore.append(TriggerLogEntry(
+            timestamp: Date().timeIntervalSince1970,
+            action: action,
+            reason: reason,
+            method: method,
+            logic: logic,
+            deviceName: deviceName,
+            deviceIdentifier: deviceIdentifier
+        ))
+        if triggerLogWindow?.window?.isVisible == true {
+            reloadTriggerLogWindow()
+        }
+    }
+
+    func triggerDeviceUUID(preferred: UUID?, action: TriggerLogAction) -> UUID? {
+        if let preferred = preferred {
+            return preferred
+        }
+        if action == .unlock, let pending = pendingUnlockDevice {
+            return pending
+        }
+        if action == .lock, let pending = pendingLockDevice {
+            return pending
+        }
+        if action == .unlock {
+            let present = ble.monitoredUUIDs.filter { ble.monitoredStates[$0]?.presence == true }
+            if let match = present.sorted(by: {
+                monitoredDeviceTitle(uuid: $0).localizedStandardCompare(monitoredDeviceTitle(uuid: $1)) == .orderedAscending
+            }).first {
+                return match
+            }
+        }
+        return nil
+    }
+
+    func triggerLogReason(from raw: String) -> TriggerLogReason {
+        TriggerLogReason(rawValue: raw) ?? .away
+    }
+
+    func resolvedUnlockTriggerReason(_ reason: String?) -> TriggerLogReason {
+        switch reason ?? pendingUnlockReason {
+        case TriggerLogReason.logic.rawValue:
+            return .logic
+        case TriggerLogReason.wake.rawValue:
+            return .wake
+        case TriggerLogReason.screensaver.rawValue:
+            return .screensaver
+        case TriggerLogReason.close.rawValue:
+            if recentlyWoke() { return .wake }
+            if inScreensaver { return .screensaver }
+            return .close
+        default:
+            if recentlyWoke() { return .wake }
+            if inScreensaver { return .screensaver }
+            return .close
+        }
+    }
+
+    func triggerLogConditionText(_ entry: TriggerLogEntry) -> String {
+        let actionText = entry.action == .lock ? t("trigger_log_action_lock") : t("trigger_log_action_unlock")
+        let reasonText: String
+        switch entry.reason {
+        case .away:
+            reasonText = entry.logic == LockDeviceLogic.anyAway.rawValue
+                ? t("trigger_log_reason_away_any")
+                : t("trigger_log_reason_away_all")
+        case .lost:
+            reasonText = t("trigger_log_reason_lost")
+        case .manual:
+            reasonText = t("trigger_log_reason_manual")
+        case .logic:
+            reasonText = t("trigger_log_reason_logic")
+        case .wake:
+            reasonText = t("trigger_log_reason_wake")
+        case .screensaver:
+            reasonText = t("trigger_log_reason_screensaver")
+        case .close:
+            reasonText = entry.logic == UnlockDeviceLogic.allClose.rawValue
+                ? t("trigger_log_reason_close_all")
+                : t("trigger_log_reason_close_any")
+        }
+        if entry.method == .watch {
+            return actionText + ": " + t("trigger_log_method_watch") + " — " + reasonText
+        }
+        return actionText + ": " + reasonText
+    }
+
+    func triggerLogLine(_ entry: TriggerLogEntry) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .medium
+        let time = formatter.string(from: Date(timeIntervalSince1970: entry.timestamp))
+        let device: String
+        if entry.deviceIdentifier.isEmpty || entry.deviceIdentifier == entry.deviceName {
+            device = entry.deviceName
+        } else {
+            device = "\(entry.deviceName) (\(entry.deviceIdentifier))"
+        }
+        return "\(time)  \(triggerLogConditionText(entry))  \(device)"
+    }
+
+    func reloadTriggerLogWindow() {
+        triggerLogStore.prune()
+        triggerLogWindow?.reload(entries: triggerLogStore.entries)
+    }
+
+    func refreshTriggerLogMenu() {
+        for item in triggerLogMenu.items {
+            guard item.action == #selector(setTriggerLogRetention) else { continue }
+            item.state = item.tag == triggerLogStore.retention.rawValue ? .on : .off
+        }
+    }
+
+    @objc func showTriggerLog() {
+        triggerLogStore.prune()
+        if triggerLogWindow == nil {
+            triggerLogWindow = TriggerLogWindow()
+        }
+        triggerLogWindow?.show(title: t("trigger_log"),
+                               emptyText: t("trigger_log_empty"),
+                               entries: triggerLogStore.entries,
+                               format: { [weak self] entry in
+                                   self?.triggerLogLine(entry) ?? ""
+                               })
+    }
+
+    @objc func setTriggerLogRetention(_ menuItem: NSMenuItem) {
+        guard let retention = TriggerLogRetention(rawValue: menuItem.tag) else { return }
+        triggerLogStore.setRetention(retention)
+        refreshTriggerLogMenu()
+        if triggerLogWindow?.window?.isVisible == true {
+            reloadTriggerLogWindow()
+        }
+    }
+
+    func addTriggerLogRetentionItem(title: String, retention: TriggerLogRetention) {
+        let item = triggerLogMenu.addItem(withTitle: title, action: #selector(setTriggerLogRetention), keyEquivalent: "")
+        item.tag = retention.rawValue
+        item.state = triggerLogStore.retention == retention ? .on : .off
     }
     
     @objc func showAboutBox() {
@@ -2546,6 +2739,17 @@ struct DeviceMenuItemView {
                              kind: unlockRSSIMenuItemKind,
                              disabledTag: ble.UNLOCK_DISABLED,
                              disabledFirst: true)
+
+        let triggerLogItem = mainMenu.addItem(withTitle: t("trigger_log"), action: nil, keyEquivalent: "")
+        triggerLogItem.submenu = triggerLogMenu
+        triggerLogMenu.delegate = self
+        triggerLogMenu.addItem(withTitle: t("trigger_log_view"), action: #selector(showTriggerLog), keyEquivalent: "")
+        triggerLogMenu.addItem(NSMenuItem.separator())
+        addTriggerLogRetentionItem(title: "6 " + t("hours"), retention: .hours6)
+        addTriggerLogRetentionItem(title: "12 " + t("hours"), retention: .hours12)
+        addTriggerLogRetentionItem(title: "1 " + t("day"), retention: .day1)
+        addTriggerLogRetentionItem(title: "7 " + t("days"), retention: .days7)
+        addTriggerLogRetentionItem(title: "15 " + t("days"), retention: .days15)
 
         let lockSettingsItem = mainMenu.addItem(withTitle: t("lock_settings"), action: nil, keyEquivalent: "")
         lockSettingsItem.submenu = lockSettingsMenu

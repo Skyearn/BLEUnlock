@@ -2513,7 +2513,18 @@ struct DeviceMenuItemView {
         let triggerWatchUnlock = !prefs.bool(forKey: "triggerWatchUnlock")
         prefs.set(triggerWatchUnlock, forKey: "triggerWatchUnlock")
         menuItem.state = triggerWatchUnlock ? .on : .off
-        startPermissionRecovery(promptAccessibility: true)
+        guard triggerWatchUnlock else { return }
+        // Menu tracking can swallow the system dialog, so prompt after the menu closes.
+        DispatchQueue.main.async { [weak self] in
+            self?.promptAccessibilityForWatchUnlockIfNeeded()
+        }
+    }
+
+    func promptAccessibilityForWatchUnlockIfNeeded() {
+        guard !AXIsProcessTrusted() else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
     @objc func toggleAutomaticUpdateChecks(_ menuItem: NSMenuItem) {

@@ -68,6 +68,10 @@
 "wake_on_proximity" = "靠近唤醒";
 "wake_without_unlocking" = "唤醒时不需解锁";
 "trigger_watch_unlock" = "触发 Apple Watch 解锁";
+"watch_unlock_permission_title" = "允许 BLEUnlock 控制这台 Mac";
+"watch_unlock_permission_info_27" = "触发 Apple Watch 解锁需要发送解锁提示的权限。在 macOS 27.0 至 27.2 中，请到“系统设置 › 隐私与安全性 › 设备控制与数据访问”允许 BLEUnlock。系统提示可能使用这个名称，而不是“辅助功能”。";
+"watch_unlock_permission_info_27_3" = "触发 Apple Watch 解锁需要发送解锁提示的权限。系统不再显示旧的辅助功能对话框。请打开“系统设置 › 隐私与安全性 › 系统与 App 保护覆盖”，点 +，从“最近请求”中添加 BLEUnlock，然后选择覆盖系统保护。“辅助功能”列表只给辅助类 App 使用，也没有添加按钮。";
+"watch_unlock_permission_open_settings" = "打开系统设置";
 "pair_for_mac_hint" = "配对以稳定追踪随机地址 →";
 "hours" = "小时";
 "day" = "天";

@@ -68,6 +68,10 @@
 "wake_on_proximity" = "Wake on Proximity";
 "wake_without_unlocking" = "Wake without Unlocking";
 "trigger_watch_unlock" = "Trigger Apple Watch Unlock";
+"watch_unlock_permission_title" = "Allow BLEUnlock to control this Mac";
+"watch_unlock_permission_info_27" = "Trigger Apple Watch Unlock needs permission to send the unlock prompt. On macOS 27.0 through 27.2, allow BLEUnlock in System Settings > Privacy & Security > Device Control and Data Access. The request may use that name instead of Accessibility.";
+"watch_unlock_permission_info_27_3" = "Trigger Apple Watch Unlock needs permission to send the unlock prompt. macOS no longer shows the old Accessibility dialog. Open System Settings > Privacy & Security > System & App Protection Override, click +, add BLEUnlock from Recently Requested, then choose Override System Protections. The Accessibility list is only for assistive apps and has no add button.";
+"watch_unlock_permission_open_settings" = "Open System Settings";
 "pair_for_mac_hint" = "Pair to stabilize random address tracking →";
 "hours" = "hours";
 "day" = "day";

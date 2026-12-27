@@ -52,6 +52,10 @@
 "wake_on_proximity" = "画面スリープから復帰";
 "wake_without_unlocking" = "アンロックせずに画面復帰";
 "trigger_watch_unlock" = "Apple Watch でのアンロックを促す";
+"watch_unlock_permission_title" = "BLEUnlock にこの Mac の制御を許可";
+"watch_unlock_permission_info_27" = "Apple Watch でのアンロックを促すには、ロック解除のきっかけを送る権限が必要です。macOS 27.0 から 27.2 では、「システム設定 › プライバシーとセキュリティ › デバイスコントロールとデータアクセス」で BLEUnlock を許可してください。確認ダイアログも「アクセシビリティ」ではなくこの名前になることがあります。";
+"watch_unlock_permission_info_27_3" = "Apple Watch でのアンロックを促すには、ロック解除のきっかけを送る権限が必要です。以前のアクセシビリティ確認ダイアログは表示されません。「システム設定 › プライバシーとセキュリティ › システムとアプリの保護のオーバーライド」を開き、+ から「最近リクエストした項目」の BLEUnlock を追加し、システム保護のオーバーライドを選んでください。「アクセシビリティ」の一覧は支援アプリ専用で、追加ボタンもありません。";
+"watch_unlock_permission_open_settings" = "システム設定を開く";
 "pair_for_mac_hint" = "ペアリングでランダムアドレスを安定追跡 →";
 "hours" = "時間";
 "day" = "日";

@@ -245,6 +245,7 @@ struct DeviceMenuItemView {
     var pendingProximityWake = false
     var proximityWakeDevice: UUID?
     var proximityWakeRSSI: Int?
+    var pendingWatchUnlockAccessibilityPrompt = false
     let lockLogVerificationDelay = 1.0
     let proximityWakeCheckDelay = 2.0
     let lockSideEffectWindow = 3.0
@@ -257,6 +258,9 @@ struct DeviceMenuItemView {
         } else if menu == wakeSettingsMenu {
             wakeWithoutUnlockingMenuItem?.state = prefs.bool(forKey: "wakeWithoutUnlocking") ? .on : .off
             triggerWatchUnlockMenuItem?.state = prefs.bool(forKey: "triggerWatchUnlock") ? .on : .off
+            if prefs.bool(forKey: "triggerWatchUnlock"), !isAccessibilityTrustedForWatchUnlock() {
+                pendingWatchUnlockAccessibilityPrompt = true
+            }
         } else if menu == deviceMenu {
             deviceMenuIsOpen = false
             addMissingDeviceRows()
@@ -353,6 +357,14 @@ struct DeviceMenuItemView {
     func menuDidClose(_ menu: NSMenu) {
         if menu == mainMenu {
             mainMenuIsOpen = false
+            // Menu actions can arrive after menuDidClose, so wait a beat before prompting.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self else { return }
+                self.presentPendingWatchUnlockAccessibilityPrompt()
+                if self.pendingWatchUnlockAccessibilityPrompt {
+                    self.scheduleWatchUnlockAccessibilityPromptFallback(after: 0.25, remainingAttempts: 10)
+                }
+            }
         } else if menu == deviceMenu {
             deviceMenuIsOpen = false
             ble.stopScanning()
@@ -2513,18 +2525,88 @@ struct DeviceMenuItemView {
         let triggerWatchUnlock = !prefs.bool(forKey: "triggerWatchUnlock")
         prefs.set(triggerWatchUnlock, forKey: "triggerWatchUnlock")
         menuItem.state = triggerWatchUnlock ? .on : .off
+        pendingWatchUnlockAccessibilityPrompt = triggerWatchUnlock
         guard triggerWatchUnlock else { return }
-        // Menu tracking can swallow the system dialog, so prompt after the menu closes.
-        DispatchQueue.main.async { [weak self] in
-            self?.promptAccessibilityForWatchUnlockIfNeeded()
+        // menuDidClose can run before this action, so also prompt shortly after the click.
+        scheduleWatchUnlockAccessibilityPromptFallback(after: 0.25, remainingAttempts: 10)
+    }
+
+    func scheduleWatchUnlockAccessibilityPromptFallback(after delay: TimeInterval, remainingAttempts: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            if self.mainMenuIsOpen, self.pendingWatchUnlockAccessibilityPrompt, remainingAttempts > 0 {
+                self.scheduleWatchUnlockAccessibilityPromptFallback(after: 0.2, remainingAttempts: remainingAttempts - 1)
+                return
+            }
+            self.presentPendingWatchUnlockAccessibilityPrompt(allowWhileMenuOpen: remainingAttempts == 0)
         }
     }
 
+    func presentPendingWatchUnlockAccessibilityPrompt(allowWhileMenuOpen: Bool = false) {
+        guard pendingWatchUnlockAccessibilityPrompt else { return }
+        // Keep the request pending while the status menu is still tracking.
+        guard allowWhileMenuOpen || !mainMenuIsOpen else { return }
+        pendingWatchUnlockAccessibilityPrompt = false
+        promptAccessibilityForWatchUnlockIfNeeded()
+    }
+
+    func isAccessibilityTrustedForWatchUnlock() -> Bool {
+        if #available(macOS 27.3, *) {
+            if let targetKey = accessibilityTrustOption("kAXTrustedCheckOptionTargetBundleIdentifier"),
+               let allApps = accessibilityTrustOption("kAXTrustedCheckTargetAllApplications") {
+                let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                return AXIsProcessTrustedWithOptions([
+                    targetKey: allApps,
+                    promptKey: false
+                ] as CFDictionary)
+            }
+        }
+        return AXIsProcessTrusted()
+    }
+
+    func accessibilityTrustOption(_ symbol: String) -> String? {
+        guard let handle = dlopen(nil, RTLD_LAZY) else { return nil }
+        defer { dlclose(handle) }
+        guard let pointer = dlsym(handle, symbol) else { return nil }
+        let value = pointer.assumingMemoryBound(to: CFString.self).pointee
+        return value as String
+    }
+
     func promptAccessibilityForWatchUnlockIfNeeded() {
-        guard !AXIsProcessTrusted() else { return }
+        guard !isAccessibilityTrustedForWatchUnlock() else { return }
         NSApp.activate(ignoringOtherApps: true)
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {
+            showWatchUnlockAccessibilityGuidance()
+        }
+    }
+
+    func showWatchUnlockAccessibilityGuidance() {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let messageKey = (version.majorVersion > 27 || version.minorVersion >= 3)
+            ? "watch_unlock_permission_info_27_3"
+            : "watch_unlock_permission_info_27"
+        let alert = NSAlert()
+        alert.messageText = t("watch_unlock_permission_title")
+        alert.informativeText = t(messageKey)
+        alert.addButton(withTitle: t("watch_unlock_permission_open_settings"))
+        alert.addButton(withTitle: t("cancel"))
+        if alert.runModal() == .alertFirstButtonReturn {
+            openWatchUnlockPermissionSettings()
+        }
+    }
+
+    func openWatchUnlockPermissionSettings() {
+        let candidates = [
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        ]
+        for candidate in candidates {
+            if let url = URL(string: candidate), NSWorkspace.shared.open(url) {
+                return
+            }
+        }
     }
 
     @objc func toggleAutomaticUpdateChecks(_ menuItem: NSMenuItem) {

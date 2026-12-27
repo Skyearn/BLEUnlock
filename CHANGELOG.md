@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Feat:** Expanded the rolling trigger log. The menu is now **Trigger Log** and sits directly above Check for Updates. Entries record lock, unlock, wake, sleep, screensaver, Bluetooth, monitoring, and related outcomes with time, reason, device, RSSI when available, success or failure, and the lock/unlock settings in effect. Retention remains 6 hours, 12 hours, 1 day, 7 days, or 15 days, and log text follows the app language.
 - **Feat:** Added a rolling lock/unlock trigger log. Each entry records the time, the condition that fired, the device that caused it, and the Bluetooth signal strength at trigger time when a reading is available. Retention can be set to 6 hours, 12 hours, 1 day, 7 days, or 15 days, and log text follows the app language.
 - **Fix:** `Wake on Proximity` no longer requires RSSI unlocking to be enabled. When unlocking is disabled, the lock RSSI remains the proximity threshold, so users who rely on the macOS Apple Watch unlock can still have BLEUnlock wake the display.
 

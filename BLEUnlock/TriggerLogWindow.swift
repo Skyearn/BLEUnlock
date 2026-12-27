@@ -7,7 +7,7 @@ final class TriggerLogWindow: NSWindowController, NSWindowDelegate {
 
     convenience init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 420),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -37,7 +37,7 @@ final class TriggerLogWindow: NSWindowController, NSWindowDelegate {
         } else {
             lines = entries.reversed().compactMap { formatEntry?($0) }
         }
-        textView.string = lines.joined(separator: "\n")
+        textView.string = lines.joined(separator: "\n\n")
         textView.scrollToBeginningOfDocument(nil)
     }
 

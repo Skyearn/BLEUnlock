@@ -316,6 +316,7 @@ protocol BLEDelegate {
     func updateRSSI(rssi: Int?, active: Bool)
     func updatePresence(shouldUnlock: Bool, shouldLock: Bool, reason: String, device: UUID?, deviceRSSI: Int?)
     func bluetoothPowerWarn()
+    func bluetoothPoweredOff()
 }
 
 enum UnlockDeviceLogic: Int {
@@ -757,6 +758,7 @@ class BLE: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             presence = false
             shouldLock = false
             updateAggregateRSSI()
+            delegate?.bluetoothPoweredOff()
             if powerWarn {
                 powerWarn = false
                 delegate?.bluetoothPowerWarn()

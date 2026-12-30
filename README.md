@@ -123,6 +123,8 @@ BLEUnlock records key state transitions (Bluetooth, sleep/wake, device presence,
 
 Choose *Export Diagnostics…* from the menu to save a single `.log` file. It includes the app and macOS versions, current lock/unlock settings, monitored device status using short anonymized references, and recent events. Passwords, Keychain contents, script contents, device names, MAC addresses, and UUIDs are never included.
 
+This diagnostics export was inspired by [PR #28](https://github.com/Skyearn/BLEUnlock/pull/28) by [@NGshiyu](https://github.com/NGshiyu), which highlighted the need to make unexpected lock and unlock causes easier to diagnose.
+
 Developers can also inspect live Unified Logging:
 
 ```sh

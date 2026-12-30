@@ -68,3 +68,6 @@
 "wake_without_unlocking" = "唤醒时不需解锁";
 "trigger_watch_unlock" = "触发 Apple Watch 解锁";
 "pair_for_mac_hint" = "配对以稳定追踪随机地址 →";
+"export_diagnostics" = "导出诊断信息…";
+"export_diagnostics_done" = "诊断信息已导出";
+"export_diagnostics_failed" = "导出诊断信息失败";

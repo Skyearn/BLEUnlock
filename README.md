@@ -113,8 +113,21 @@ Set Password... | If you changed your login password, use this.
 Passive Mode | By default it actively tries to connect to the BLE device and read the RSSI. Most of the time, the default is recommended and works stably. However, if you are using other Bluetooth things like keyboard, mouse, track pad or most notably Bluetooth Personal Hotspot, the default mode may interfere with each other. 2.4GHz WiFi may interfere as well. If you are experiencing instability of Bluetooth, turn on Passive Mode.
 Launch at Login | Launches BLEUnlock when you login.
 Set Minimum RSSI | Devices with RSSI below this value will not be displayed in the device scan list.
+Export Diagnostics… | Save a single `.log` file containing app/OS metadata, current settings, anonymized device status, and recent key state transitions. No password, Keychain data, script contents, device names, MAC addresses, or UUIDs are included.
 
 ## Troubleshooting
+
+### How can I diagnose unexpected locking or unlocking?
+
+BLEUnlock records key state transitions (Bluetooth, sleep/wake, device presence, lock, unlock attempts, and permissions) with `os.Logger` and keeps a small in-memory history. No log file is written unless you export it.
+
+Choose *Export Diagnostics…* from the menu to save a single `.log` file. It includes the app and macOS versions, current lock/unlock settings, monitored device status using short anonymized references, and recent events. Passwords, Keychain contents, script contents, device names, MAC addresses, and UUIDs are never included.
+
+Developers can also inspect live Unified Logging:
+
+```sh
+log stream --predicate 'subsystem == "com.github.Skyearn.BLEUnlock"' --info --debug
+```
 
 ### Can't find my device in the list
 

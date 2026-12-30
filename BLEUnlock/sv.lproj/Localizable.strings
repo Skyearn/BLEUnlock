@@ -42,3 +42,6 @@
 "wake_without_unlocking" = "Vakna utan att låsa upp";
 "trigger_watch_unlock" = "Trigger Apple Watch Unlock";
 "pair_for_mac_hint" = "Pair to stabilize random address tracking →";
+"export_diagnostics" = "Exportera diagnostik…";
+"export_diagnostics_done" = "Diagnostik exporterad";
+"export_diagnostics_failed" = "Det gick inte att exportera diagnostik";

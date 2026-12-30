@@ -52,3 +52,6 @@
 "wake_without_unlocking" = "アンロックせずに画面復帰";
 "trigger_watch_unlock" = "Apple Watch でのアンロックを促す";
 "pair_for_mac_hint" = "ペアリングでランダムアドレスを安定追跡 →";
+"export_diagnostics" = "診断情報を書き出す…";
+"export_diagnostics_done" = "診断情報を書き出しました";
+"export_diagnostics_failed" = "診断情報の書き出しに失敗しました";

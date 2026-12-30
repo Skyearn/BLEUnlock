@@ -2,6 +2,7 @@ import Cocoa
 import CoreGraphics
 import ServiceManagement
 import UserNotifications
+import UniformTypeIdentifiers
 import IOBluetooth
 
 func t(_ key: String) -> String {
@@ -222,6 +223,50 @@ struct DeviceMenuItemView {
     let watchUnlockSessionWindow = 10.0
     var watchUnlockAttempts = 0
     var lastWatchUnlockTriggerAt = 0.0
+
+    func diag(_ category: DiagnosticCategory,
+              _ event: String,
+              reason: String? = nil,
+              device: UUID? = nil,
+              deviceRSSI: Int? = nil,
+              result: String? = nil,
+              details: String? = nil,
+              level: DiagnosticLevel = .info) {
+        let deviceMAC = device.flatMap { ble.devices[$0]?.macAddr }
+        DiagnosticLog.shared.log(category, event,
+                                 reason: reason,
+                                 deviceUUID: device,
+                                 deviceMAC: deviceMAC,
+                                 rssi: deviceRSSI,
+                                 result: result,
+                                 details: details,
+                                 level: level)
+    }
+
+    func diagnosticSettingsPairs() -> [DiagnosticKeyValue] {
+        let unlockLogic = ble.unlockDeviceLogic == .anyClose ? "anyClose" : "allClose"
+        let lockLogic = ble.lockDeviceLogic == .anyAway ? "anyAway" : "allAway"
+        return [
+            DiagnosticKeyValue(key: "lockRSSI", value: String(ble.lockRSSI)),
+            DiagnosticKeyValue(key: "unlockRSSI", value: String(ble.unlockRSSI)),
+            DiagnosticKeyValue(key: "thresholdRSSI", value: String(ble.thresholdRSSI)),
+            DiagnosticKeyValue(key: "lockDelaySeconds", value: String(Int(ble.proximityTimeout))),
+            DiagnosticKeyValue(key: "signalTimeoutSeconds", value: ble.lockOnSignalLoss ? String(Int(ble.signalTimeout)) : "disabled"),
+            DiagnosticKeyValue(key: "lockOnSignalLoss", value: String(ble.lockOnSignalLoss)),
+            DiagnosticKeyValue(key: "unlockLogic", value: unlockLogic),
+            DiagnosticKeyValue(key: "lockLogic", value: lockLogic),
+            DiagnosticKeyValue(key: "wakeOnProximity", value: String(prefs.bool(forKey: "wakeOnProximity"))),
+            DiagnosticKeyValue(key: "sleepDisplay", value: String(prefs.bool(forKey: "sleepDisplay"))),
+            DiagnosticKeyValue(key: "wakeWithoutUnlocking", value: String(prefs.bool(forKey: "wakeWithoutUnlocking"))),
+            DiagnosticKeyValue(key: "triggerWatchUnlock", value: String(prefs.bool(forKey: "triggerWatchUnlock"))),
+            DiagnosticKeyValue(key: "preventLockWhileActive", value: String(prefs.bool(forKey: "preventLockWhileActive"))),
+            DiagnosticKeyValue(key: "passiveMode", value: String(prefs.bool(forKey: "passiveMode")))
+        ]
+    }
+
+    func diagnosticSettingsDetails() -> String {
+        diagnosticSettingsPairs().map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+    }
 
     func menuWillOpen(_ menu: NSMenu) {
         if menu == mainMenu {
@@ -1536,20 +1581,31 @@ struct DeviceMenuItemView {
         }
     }
 
-    func lockOrSaveScreenAsync() {
+    func lockOrSaveScreenAsync(reason: String? = nil, device: UUID? = nil, deviceRSSI: Int? = nil) {
         DispatchQueue.main.async {
-            self.lockOrSaveScreen()
+            self.lockOrSaveScreen(reason: reason, device: device, deviceRSSI: deviceRSSI)
         }
     }
 
-    func lockOrSaveScreen() {
-        if SACLockScreenImmediate() != 0 {
+    @discardableResult
+    func lockOrSaveScreen(reason: String? = nil, device: UUID? = nil, deviceRSSI: Int? = nil) -> Bool {
+        let status = SACLockScreenImmediate()
+        let succeeded = status == 0
+        if !succeeded {
             print("Failed to lock screen")
         }
+        diag(.lock, "lock",
+             reason: reason,
+             device: device,
+             deviceRSSI: deviceRSSI,
+             result: succeeded ? "requested" : "failure",
+             details: "status=\(status) \(diagnosticSettingsDetails())",
+             level: succeeded ? .notice : .error)
         if prefs.bool(forKey: "sleepDisplay") {
             print("sleep display")
             sleepDisplay()
         }
+        return succeeded
     }
 
     func updatePresence(shouldUnlock: Bool, shouldLock: Bool, reason: String, device: UUID?, deviceRSSI: Int?) {
@@ -1593,10 +1649,21 @@ struct DeviceMenuItemView {
                 let now = Date().timeIntervalSince1970
                 if now - lastDisplayWakeRequestAt >= minimumWakeRequestInterval {
                     print("Waking display")
+                    diag(.presence, "wake_display",
+                         reason: "proximity",
+                         device: device,
+                         deviceRSSI: deviceRSSI,
+                         result: "requested")
                     lastDisplayWakeRequestAt = now
                     wakeDisplay()
                 } else {
                     print("Skipping wake display retry while display wake is still pending")
+                    diag(.presence, "wake_display_skipped",
+                         reason: "rate_limited",
+                         device: device,
+                         deviceRSSI: deviceRSSI,
+                         result: "skipped",
+                         level: .debug)
                 }
             }
             if ble.unlockRSSI != ble.UNLOCK_DISABLED {
@@ -1642,7 +1709,7 @@ struct DeviceMenuItemView {
             pendingLockDeviceRSSI = nil
             cancelAutomaticLockChecks()
             pauseNowPlaying()
-            lockOrSaveScreen()
+            lockOrSaveScreen(reason: reason.rawValue, device: device, deviceRSSI: deviceRSSI)
             notifyUser(reason.rawValue)
             runScript(reason.rawValue, device: device, deviceRSSI: deviceRSSI)
             return
@@ -1732,6 +1799,12 @@ struct DeviceMenuItemView {
         // Repeated close observations must not postpone queued input indefinitely.
         guard wakeUnlockTimer == nil, postUnlockRetryTimer == nil else { return }
         guard checkAccessibility(showPrompt: false) else {
+            diag(.permissions, "accessibility_missing",
+                 reason: "unlock_blocked",
+                 device: device,
+                 deviceRSSI: deviceRSSI,
+                 result: "denied",
+                 level: .error)
             startPermissionRecovery(promptAccessibility: false)
             return
         }
@@ -1746,6 +1819,7 @@ struct DeviceMenuItemView {
                 return
             }
             sendEscapeKey()
+            diag(.unlock, "screensaver_escape", device: device, deviceRSSI: deviceRSSI, result: "sent")
             scheduleWakeUnlock(after: screensaverEscapeRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
             return
         } else if inScreensaver && recentlyWoke {
@@ -1780,9 +1854,23 @@ struct DeviceMenuItemView {
                 }
                 return
             }
-            guard let password = self.fetchPassword(warn: true) else { return }
+            guard let password = self.fetchPassword(warn: true) else {
+                self.diag(.unlock, "unlock_failed",
+                          reason: "password_unavailable",
+                          device: device,
+                          deviceRSSI: deviceRSSI,
+                          result: "failure",
+                          level: .error)
+                return
+            }
             
             self.unlockedAt = Date().timeIntervalSince1970
+            self.diag(.unlock, "unlock_attempt",
+                      reason: "password",
+                      device: device,
+                      deviceRSSI: deviceRSSI,
+                      result: "sent",
+                      details: "retry=\(retryCount)")
             self.fakeKeyStrokes(password)
             self.playNowPlaying()
             self.runScript("unlocked", device: device, deviceRSSI: deviceRSSI)
@@ -1809,7 +1897,16 @@ struct DeviceMenuItemView {
         if now - lastWatchUnlockTriggerAt >= watchUnlockSessionWindow {
             watchUnlockAttempts = 0
         }
-        guard watchUnlockAttempts < watchUnlockMaxAttempts else { return }
+        guard watchUnlockAttempts < watchUnlockMaxAttempts else {
+            diag(.unlock, "unlock_failed",
+                 reason: "watch_attempts_exhausted",
+                 device: device,
+                 deviceRSSI: deviceRSSI,
+                 result: "failure",
+                 details: "attempts=\(watchUnlockAttempts)",
+                 level: .notice)
+            return
+        }
 
         if inScreensaver && recentlyWoke() {
             print("Skipping Escape key during wake recovery")
@@ -1830,6 +1927,12 @@ struct DeviceMenuItemView {
         print("Sending input event to trigger Apple Watch unlock")
         watchUnlockAttempts += 1
         lastWatchUnlockTriggerAt = now
+        diag(.unlock, "unlock_attempt",
+             reason: "watch_trigger",
+             device: device,
+             deviceRSSI: deviceRSSI,
+             result: "sent",
+             details: "attempt=\(watchUnlockAttempts)")
         sendWakeInputEvent()
         if watchUnlockAttempts < watchUnlockMaxAttempts {
             // tryUnlockScreen re-checks isScreenLocked() and stops once unlocked.
@@ -1890,6 +1993,7 @@ struct DeviceMenuItemView {
 
     @objc func onDisplayWake() {
         print("display wake")
+        diag(.system, "display_wake", result: "awake")
         //unlockedAt = Date().timeIntervalSince1970
         displaySleep = false
         lastWakeAt = Date().timeIntervalSince1970
@@ -1903,6 +2007,7 @@ struct DeviceMenuItemView {
 
     @objc func onDisplaySleep() {
         print("display sleep")
+        diag(.system, "display_sleep", result: "asleep")
         pendingUnlockDevice = nil
         pendingUnlockDeviceRSSI = nil
         displaySleep = true
@@ -1919,6 +2024,7 @@ struct DeviceMenuItemView {
 
     @objc func onSystemWake() {
         print("system wake")
+        diag(.system, "system_wake", result: "awake", level: .notice)
         systemWakeTimer?.invalidate()
         systemWakeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false, block: { [weak self] _ in
             guard let self = self else { return }
@@ -1930,6 +2036,7 @@ struct DeviceMenuItemView {
     
     @objc func onSystemSleep() {
         print("system sleep")
+        diag(.system, "system_sleep", result: "asleep", level: .notice)
         pendingUnlockDevice = nil
         pendingUnlockDeviceRSSI = nil
         pendingLockDevice = nil
@@ -1946,6 +2053,7 @@ struct DeviceMenuItemView {
     }
 
     @objc func onUnlock() {
+        diag(.system, "screen_unlocked", result: "unlocked", level: .notice)
         pendingUnlockDevice = nil
         pendingUnlockDeviceRSSI = nil
         cancelUnlockTimers()
@@ -1978,14 +2086,20 @@ struct DeviceMenuItemView {
         })
     }
 
+    @objc func onScreenLocked() {
+        diag(.system, "screen_locked", reason: "system_notification", result: "locked", level: .notice)
+    }
+
     @objc func onScreensaverStart() {
         print("screensaver start")
+        diag(.system, "screensaver_start", result: "started")
         inScreensaver = true
         lastScreensaverStartedAt = Date().timeIntervalSince1970
     }
 
     @objc func onScreensaverStop() {
         print("screensaver stop")
+        diag(.system, "screensaver_stop", result: "stopped")
         inScreensaver = false
         lastScreensaverStartedAt = 0
     }
@@ -2000,6 +2114,11 @@ struct DeviceMenuItemView {
         }
         saveMonitoredUUIDs(uuids)
         persistDeviceMACs()
+        let nowMonitored = uuids.contains(uuid)
+        diag(.identity, "monitor",
+             device: uuid,
+             deviceRSSI: displayedRSSI(for: uuid),
+             result: nowMonitored ? "enabled" : "disabled")
         monitorDevices(uuids: uuids)
         // If menu is open, move the toggled item in real time
         if deviceMenuIsOpen {
@@ -2102,10 +2221,15 @@ struct DeviceMenuItemView {
         SecItemDelete(query as CFDictionary)
         let status = SecItemAdd(query as CFDictionary, nil)
         guard status == errSecSuccess else {
+            diag(.settings, "password_store",
+                 result: "failure",
+                 details: "status=\(status)",
+                 level: .error)
             let err = SecCopyErrorMessageString(status, nil)
             errorModal("Failed to store password to Keychain", info: err as String? ?? "Status \(status)")
             return
         }
+        diag(.settings, "password_store", result: "stored")
     }
 
     func fetchPassword(warn: Bool = false) -> String? {
@@ -2121,10 +2245,18 @@ struct DeviceMenuItemView {
                 continue
             }
             guard let data = result.data else {
+                diag(.unlock, "password_unavailable",
+                     reason: "keychain_data_missing",
+                     result: "failure",
+                     level: .error)
                 errorModal("Failed to convert password")
                 return nil
             }
             guard let password = String(data: data, encoding: .utf8) else {
+                diag(.unlock, "password_unavailable",
+                     reason: "keychain_data_unreadable",
+                     result: "failure",
+                     level: .error)
                 errorModal("Stored password is unreadable", info: "The Keychain item may be corrupted. Please set the password again.")
                 return nil
             }
@@ -2136,12 +2268,21 @@ struct DeviceMenuItemView {
         }
 
         if let status = lastFailureStatus {
+            diag(.unlock, "keychain_read_failed",
+                 reason: "osstatus",
+                 result: "failure",
+                 details: "status=\(status)",
+                 level: .error)
             let info = SecCopyErrorMessageString(status, nil)
             errorModal("Failed to retrieve password", info: info as String? ?? "Status \(status)")
             return nil
         }
 
         print("Password is not stored")
+        diag(.unlock, "password_unavailable",
+             reason: "not_stored",
+             result: "failure",
+             level: .notice)
         if warn {
             errorModal(t("password_not_set"))
         }
@@ -2222,6 +2363,7 @@ struct DeviceMenuItemView {
             let val = txt.intValue
             ble.thresholdRSSI = Int(val)
             prefs.set(val, forKey: "thresholdRSSI")
+            diag(.settings, "threshold_rssi", details: "value=\(ble.thresholdRSSI)")
         }
     }
 
@@ -2229,18 +2371,23 @@ struct DeviceMenuItemView {
         let value = !prefs.bool(forKey: "wakeOnProximity")
         menuItem.state = value ? .on : .off
         prefs.set(value, forKey: "wakeOnProximity")
+        diag(.settings, "wake_on_proximity",
+             result: value ? "enabled" : "disabled",
+             details: "enabled=\(value)")
     }
 
     @objc func setLockRSSI(_ menuItem: NSMenuItem) {
         let value = menuItem.tag
         prefs.set(value, forKey: "lockRSSI")
         ble.lockRSSI = value
+        diag(.settings, "lock_rssi", details: "value=\(value)")
     }
     
     @objc func setUnlockRSSI(_ menuItem: NSMenuItem) {
         let value = menuItem.tag
         prefs.set(value, forKey: "unlockRSSI")
         ble.unlockRSSI = value
+        diag(.settings, "unlock_rssi", details: "value=\(value)")
     }
 
     @objc func setTimeout(_ menuItem: NSMenuItem) {
@@ -2249,12 +2396,17 @@ struct DeviceMenuItemView {
         ble.signalTimeout = Double(value)
         ble.lockOnSignalLoss = true
         prefs.set(true, forKey: "lockOnSignalLoss")
+        diag(.settings, "signal_timeout",
+             details: "timeoutSeconds=\(value) lockOnSignalLoss=true")
         if ble.shouldLock { startAutomaticLockChecks() }
     }
 
     @objc func disableSignalLossLocking(_ menuItem: NSMenuItem) {
         ble.lockOnSignalLoss = false
         prefs.set(false, forKey: "lockOnSignalLoss")
+        diag(.settings, "signal_loss_locking",
+             result: "disabled",
+             details: "lockOnSignalLoss=false")
         if ble.shouldLock {
             if automaticLockTimer == nil {
                 startAutomaticLockChecks()
@@ -2268,24 +2420,30 @@ struct DeviceMenuItemView {
         let enabled = !prefs.bool(forKey: "preventLockWhileActive")
         prefs.set(enabled, forKey: "preventLockWhileActive")
         menuItem.state = enabled ? .on : .off
+        diag(.settings, "prevent_lock_while_active", details: "enabled=\(enabled)")
     }
 
     @objc func setLockDelay(_ menuItem: NSMenuItem) {
         let value = menuItem.tag
         prefs.set(value, forKey: "lockDelay")
         ble.proximityTimeout = Double(value)
+        diag(.settings, "lock_delay", details: "seconds=\(value)")
     }
 
     @objc func setUnlockDeviceLogic(_ menuItem: NSMenuItem) {
         guard let logic = UnlockDeviceLogic(rawValue: menuItem.tag) else { return }
         prefs.set(logic.rawValue, forKey: "unlockDeviceLogic")
         ble.setUnlockDeviceLogic(logic)
+        diag(.settings, "unlock_logic",
+             details: "logic=\(logic == .anyClose ? "anyClose" : "allClose")")
     }
 
     @objc func setLockDeviceLogic(_ menuItem: NSMenuItem) {
         guard let logic = LockDeviceLogic(rawValue: menuItem.tag) else { return }
         prefs.set(logic.rawValue, forKey: "lockDeviceLogic")
         ble.setLockDeviceLogic(logic)
+        diag(.settings, "lock_logic",
+             details: "logic=\(logic == .anyAway ? "anyAway" : "allAway")")
     }
 
     @objc func toggleLaunchAtLogin(_ menuItem: NSMenuItem) {
@@ -2319,12 +2477,16 @@ struct DeviceMenuItemView {
         let value = !prefs.bool(forKey: "sleepDisplay")
         prefs.set(value, forKey: "sleepDisplay")
         menuItem.state = value ? .on : .off
+        diag(.settings, "sleep_display",
+             result: value ? "enabled" : "disabled",
+             details: "enabled=\(value)")
     }
     
     @objc func togglePassiveMode(_ menuItem: NSMenuItem) {
         let passiveMode = !prefs.bool(forKey: "passiveMode")
         prefs.set(passiveMode, forKey: "passiveMode")
         menuItem.state = passiveMode ? .on : .off
+        diag(.settings, "passive_mode", details: "enabled=\(passiveMode)")
         ble.setPassiveMode(passiveMode)
     }
 
@@ -2332,12 +2494,14 @@ struct DeviceMenuItemView {
         let wakeWithoutUnlocking = !prefs.bool(forKey: "wakeWithoutUnlocking")
         prefs.set(wakeWithoutUnlocking, forKey: "wakeWithoutUnlocking")
         menuItem.state = wakeWithoutUnlocking ? .on : .off
+        diag(.settings, "wake_without_unlocking", details: "enabled=\(wakeWithoutUnlocking)")
     }
 
     @objc func toggleTriggerWatchUnlock(_ menuItem: NSMenuItem) {
         let triggerWatchUnlock = !prefs.bool(forKey: "triggerWatchUnlock")
         prefs.set(triggerWatchUnlock, forKey: "triggerWatchUnlock")
         menuItem.state = triggerWatchUnlock ? .on : .off
+        diag(.settings, "trigger_watch_unlock", details: "enabled=\(triggerWatchUnlock)")
         startPermissionRecovery(promptAccessibility: true)
     }
 
@@ -2355,9 +2519,64 @@ struct DeviceMenuItemView {
         guard !isScreenLocked() else { return }
         manualLock = true
         pauseNowPlaying()
-        lockOrSaveScreenAsync()
+        lockOrSaveScreenAsync(reason: "manual")
     }
     
+    func diagnosticExportContext() -> DiagnosticExportContext {
+        let devices = ble.monitoredUUIDs.compactMap { uuid -> DiagnosticExportDevice? in
+            let device = ble.devices[uuid]
+            guard let ref = DiagnosticDeviceRef.make(uuid: uuid, mac: device?.macAddr) else { return nil }
+            let hasName = (device?.blName?.isEmpty == false)
+                || (device?.peripheral?.name?.isEmpty == false)
+                || (device?.manufacture?.isEmpty == false)
+                || (device?.model?.isEmpty == false)
+            return DiagnosticExportDevice(ref: ref,
+                                          macResolved: device?.macAddr != nil,
+                                          hasName: hasName,
+                                          lastRSSI: ble.monitoredStates[uuid]?.lastRSSI)
+        }.sorted { $0.ref < $1.ref }
+        return DiagnosticExportContext(
+            generatedAt: Date(),
+            appVersion: DiagnosticSystemInfo.appVersion,
+            build: DiagnosticSystemInfo.build,
+            osVersion: DiagnosticSystemInfo.osVersion,
+            architecture: DiagnosticSystemInfo.architecture,
+            settings: diagnosticSettingsPairs(),
+            devices: devices)
+    }
+
+    @objc func exportDiagnostics() {
+        let panel = NSSavePanel()
+        panel.title = t("export_diagnostics")
+        panel.nameFieldStringValue = DiagnosticExporter.defaultFilename()
+        if #available(macOS 11.0, *) {
+            panel.allowedContentTypes = [UTType(filenameExtension: "log") ?? .plainText]
+        } else {
+            panel.allowedFileTypes = ["log"]
+        }
+        panel.canCreateDirectories = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        let context = diagnosticExportContext()
+        let events = DiagnosticLog.shared.snapshot()
+        let logText = DiagnosticExporter.makeLogText(context: context, events: events)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            do {
+                try logText.write(to: url, atomically: true, encoding: .utf8)
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.infoModal(t("export_diagnostics_done"), info: url.path)
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self?.errorModal(t("export_diagnostics_failed"), info: error.localizedDescription)
+                }
+            }
+        }
+    }
+
     @objc func showAboutBox() {
         AboutBox.showAboutBox()
     }
@@ -2624,6 +2843,7 @@ struct DeviceMenuItemView {
         
         mainMenu.addItem(withTitle: t("set_rssi_threshold"), action: #selector(setRSSIThreshold),
                          keyEquivalent: "")
+        mainMenu.addItem(withTitle: t("export_diagnostics"), action: #selector(exportDiagnostics), keyEquivalent: "")
         let updateItem = mainMenu.addItem(withTitle: t("updates"), action: nil, keyEquivalent: "")
         updateMenuItem = updateItem
         updateItem.submenu = updateMenu
@@ -2678,7 +2898,10 @@ struct DeviceMenuItemView {
             let recovered = permissionRecoveryTimer != nil
             permissionRecoveryTimer?.invalidate()
             permissionRecoveryTimer = nil
-            if recovered { tryUnlockScreen() }
+            if recovered {
+                diag(.permissions, "recovered", result: "granted")
+                tryUnlockScreen()
+            }
             return
         }
         guard permissionRecoveryTimer == nil else { return }
@@ -2828,6 +3051,10 @@ struct DeviceMenuItemView {
             ble.proximityTimeout = Double(lockDelay)
         }
 
+        diag(.app, "launch",
+             details: "version=\(DiagnosticSystemInfo.appVersion) build=\(DiagnosticSystemInfo.build) monitoredDevices=\(monitoredUUIDs.count)")
+        diag(.settings, "snapshot", details: diagnosticSettingsDetails())
+
         if #available(macOS 10.14, *) {
             let notificationCenter = UNUserNotificationCenter.current()
             notificationCenter.delegate = self
@@ -2843,6 +3070,7 @@ struct DeviceMenuItemView {
         nc.addObserver(self, selector: #selector(onSystemWake), name: NSWorkspace.didWakeNotification, object: nil)
 
         let dnc = DistributedNotificationCenter.default
+        dnc.addObserver(self, selector: #selector(onScreenLocked), name: NSNotification.Name(rawValue: "com.apple.screenIsLocked"), object: nil)
         dnc.addObserver(self, selector: #selector(onUnlock), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
         dnc.addObserver(self, selector: #selector(onScreensaverStart), name: NSNotification.Name(rawValue: "com.apple.screensaver.didstart"), object: nil)
         dnc.addObserver(self, selector: #selector(onScreensaverStop), name: NSNotification.Name(rawValue: "com.apple.screensaver.didstop"), object: nil)
@@ -2875,6 +3103,7 @@ struct DeviceMenuItemView {
     }
     
     func applicationWillTerminate(_ aNotification: Notification) {
+        diag(.app, "terminate")
         cancelAutomaticLockChecks()
         permissionRecoveryTimer?.invalidate()
         permissionRecoveryTimer = nil

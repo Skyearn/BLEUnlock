@@ -1543,16 +1543,12 @@ struct DeviceMenuItemView {
     }
 
     func lockOrSaveScreen() {
-        if prefs.bool(forKey: "screensaver") {
-            NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app"))
-        } else {
-            if SACLockScreenImmediate() != 0 {
-                print("Failed to lock screen")
-            }
-            if prefs.bool(forKey: "sleepDisplay") {
-                print("sleep display")
-                sleepDisplay()
-            }
+        if SACLockScreenImmediate() != 0 {
+            print("Failed to lock screen")
+        }
+        if prefs.bool(forKey: "sleepDisplay") {
+            print("sleep display")
+            sleepDisplay()
         }
     }
 
@@ -2319,12 +2315,6 @@ struct DeviceMenuItemView {
         }
     }
     
-    @objc func toggleUseScreensaver(_ menuItem: NSMenuItem) {
-        let value = !prefs.bool(forKey: "screensaver")
-        prefs.set(value, forKey: "screensaver")
-        menuItem.state = value ? .on : .off
-    }
-
     @objc func toggleSleepDisplay(_ menuItem: NSMenuItem) {
         let value = !prefs.bool(forKey: "sleepDisplay")
         prefs.set(value, forKey: "sleepDisplay")
@@ -2610,11 +2600,6 @@ struct DeviceMenuItemView {
 
         item = mainMenu.addItem(withTitle: t("pause_now_playing"), action: #selector(togglePauseNowPlaying), keyEquivalent: "")
         if prefs.bool(forKey: "pauseItunes") {
-            item.state = .on
-        }
-
-        item = mainMenu.addItem(withTitle: t("use_screensaver_to_lock"), action: #selector(toggleUseScreensaver), keyEquivalent: "")
-        if prefs.bool(forKey: "screensaver") {
             item.state = .on
         }
 

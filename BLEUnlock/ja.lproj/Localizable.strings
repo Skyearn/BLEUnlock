@@ -47,7 +47,6 @@
 "updates_available" = "アップデート（新バージョンあり）";
 "unlock_settings" = "アンロック設定";
 "unlock_rssi" = "アンロック信号強度";
-"use_screensaver_to_lock" = "スクリーンセーバーでロック";
 "wake_settings" = "画面復帰設定";
 "wake_on_proximity" = "画面スリープから復帰";
 "wake_without_unlocking" = "アンロックせずに画面復帰";

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Fix:** `Wake on Proximity` no longer requires RSSI unlocking to be enabled. When unlocking is disabled, the lock RSSI remains the proximity threshold, so users who rely on the macOS Apple Watch unlock can still have BLEUnlock wake the display.
+- **Fix:** Removed the "Use Screensaver to Lock" option. BLEUnlock now always uses the system lock screen, avoiding mismatched password-field handling on newer macOS screensavers.
 
 ## 1.14.6
 

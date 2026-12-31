@@ -29,6 +29,14 @@ private enum AppNotificationKind: String {
     case update
 }
 
+private enum KeychainPasswordReadResult {
+    case success(String, migrationStoreStatus: OSStatus?)
+    case dataMissing
+    case dataUnreadable
+    case failure(OSStatus)
+    case notFound
+}
+
 enum ManagedMediaApp: String, CaseIterable, Hashable {
     case music
     case quickTimePlayer
@@ -178,6 +186,10 @@ struct DeviceMenuItemView {
     var triggerWatchUnlockMenuItem: NSMenuItem?
     /// Serial queue for ServiceManagement XPC calls to avoid concurrent smd requests.
     let smdQueue = DispatchQueue(label: "com.github.Skyearn.BLEUnlock.smd")
+    /// Keychain access can block while macOS shows an authorization dialog.
+    /// Keep all reads/writes on one serial background queue and never wait on it
+    /// synchronously from the main thread.
+    let keychainQueue = DispatchQueue(label: "com.github.Skyearn.BLEUnlock.keychain", qos: .userInitiated)
     let prefs = UserDefaults.standard
     var displaySleep = false
     var systemSleep = false
@@ -207,6 +219,10 @@ struct DeviceMenuItemView {
     var wakeUnlockTimer: Timer?
     var postUnlockRetryTimer: Timer?
     var permissionRecoveryTimer: Timer?
+    var passwordFetchInFlight = false
+    var pendingPasswordFetchCompletions: [(String?) -> Void] = []
+    var pendingPasswordFetchShouldWarn = false
+    var unlockPasswordFetchInProgress = false
     var automaticLockTimer: Timer?
     var lastWakeAt = 0.0
     var lastDisplayWakeRequestAt = 0.0
@@ -1797,7 +1813,7 @@ struct DeviceMenuItemView {
         let triggerWatchUnlock = wakeWithoutUnlocking && self.prefs.bool(forKey: "triggerWatchUnlock")
         guard !wakeWithoutUnlocking || triggerWatchUnlock else { return }
         // Repeated close observations must not postpone queued input indefinitely.
-        guard wakeUnlockTimer == nil, postUnlockRetryTimer == nil else { return }
+        guard wakeUnlockTimer == nil, postUnlockRetryTimer == nil, !unlockPasswordFetchInProgress else { return }
         guard checkAccessibility(showPrompt: false) else {
             diag(.permissions, "accessibility_missing",
                  reason: "unlock_blocked",
@@ -1854,37 +1870,51 @@ struct DeviceMenuItemView {
                 }
                 return
             }
-            guard let password = self.fetchPassword(warn: true) else {
-                self.diag(.unlock, "unlock_failed",
-                          reason: "password_unavailable",
+            self.unlockPasswordFetchInProgress = true
+            self.fetchPassword(warn: true) { [weak self] password in
+                guard let self = self else { return }
+                self.unlockPasswordFetchInProgress = false
+                guard let password = password else {
+                    self.diag(.unlock, "unlock_failed",
+                              reason: "password_unavailable",
+                              device: device,
+                              deviceRSSI: deviceRSSI,
+                              result: "failure",
+                              level: .error)
+                    return
+                }
+
+                // The Keychain prompt may remain open for a while. Re-check the
+                // lock and proximity state before injecting the password.
+                guard !self.manualLock, !self.systemSleep, !self.displaySleep,
+                      self.ble.presence, self.ble.hasStableUnlockEvidence(),
+                      self.ble.unlockRSSI != self.ble.UNLOCK_DISABLED,
+                      !self.prefs.bool(forKey: "wakeWithoutUnlocking"),
+                      self.checkAccessibility(showPrompt: false),
+                      self.isScreenLocked() else { return }
+
+                self.unlockedAt = Date().timeIntervalSince1970
+                self.diag(.unlock, "unlock_attempt",
+                          reason: "password",
                           device: device,
                           deviceRSSI: deviceRSSI,
-                          result: "failure",
-                          level: .error)
-                return
-            }
-            
-            self.unlockedAt = Date().timeIntervalSince1970
-            self.diag(.unlock, "unlock_attempt",
-                      reason: "password",
-                      device: device,
-                      deviceRSSI: deviceRSSI,
-                      result: "sent",
-                      details: "retry=\(retryCount)")
-            self.fakeKeyStrokes(password)
-            self.playNowPlaying()
-            self.runScript("unlocked", device: device, deviceRSSI: deviceRSSI)
+                          result: "sent",
+                          details: "retry=\(retryCount)")
+                self.fakeKeyStrokes(password)
+                self.playNowPlaying()
+                self.runScript("unlocked", device: device, deviceRSSI: deviceRSSI)
 
-            // On wake, the first attempt can land before the login UI is fully ready.
-            if (recentlyWoke || self.inScreensaver) && retryCount < self.wakeUnlockMaxRetries {
-                self.postUnlockRetryTimer?.invalidate()
-                let retryDelay = conservativeWakeUnlock ? 2.0 : 1.5
-                self.postUnlockRetryTimer = Timer.scheduledTimer(withTimeInterval: retryDelay, repeats: false, block: { [weak self] _ in
-                    guard let self = self else { return }
-                    self.postUnlockRetryTimer = nil
-                    guard self.isScreenLocked() else { return }
-                    self.scheduleWakeUnlock(after: self.wakeUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
-                })
+                // On wake, the first attempt can land before the login UI is fully ready.
+                if (recentlyWoke || self.inScreensaver) && retryCount < self.wakeUnlockMaxRetries {
+                    self.postUnlockRetryTimer?.invalidate()
+                    let retryDelay = conservativeWakeUnlock ? 2.0 : 1.5
+                    self.postUnlockRetryTimer = Timer.scheduledTimer(withTimeInterval: retryDelay, repeats: false, block: { [weak self] _ in
+                        guard let self = self else { return }
+                        self.postUnlockRetryTimer = nil
+                        guard self.isScreenLocked() else { return }
+                        self.scheduleWakeUnlock(after: self.wakeUnlockRetryDelay, retryCount: retryCount + 1, device: device, deviceRSSI: deviceRSSI)
+                    })
+                }
             }
         })
     }
@@ -2194,7 +2224,8 @@ struct DeviceMenuItemView {
         [currentKeychainServiceIdentifier()] + legacyMainBundleIdentifiers
     }
 
-    func retrievePasswordData(service: String) -> (status: OSStatus, data: Data?) {
+    /// Must be called on keychainQueue.
+    private func retrievePasswordData(service: String) -> (status: OSStatus, data: Data?) {
         var query = keychainQuery(service: service)
         query[String(kSecReturnData)] = kCFBooleanTrue!
         query[String(kSecMatchLimit)] = kSecMatchLimitOne
@@ -2203,23 +2234,22 @@ struct DeviceMenuItemView {
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         return (status, item as? Data)
     }
-    
-    func storePassword(_ password: String) {
-        guard let pw = password.data(using: .utf8) else {
-            errorModal("Failed to encode password")
-            return
-        }
-        
+
+    /// Must be called on keychainQueue.
+    private func storePasswordData(_ pw: Data, service: String) -> OSStatus {
         let query: [String: Any] = [
             String(kSecClass): kSecClassGenericPassword,
             String(kSecAttrAccount): NSUserName(),
-            String(kSecAttrService): currentKeychainServiceIdentifier(),
+            String(kSecAttrService): service,
             String(kSecAttrLabel): "BLEUnlock",
             String(kSecAttrAccessible): kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             String(kSecValueData): pw,
         ]
         SecItemDelete(query as CFDictionary)
-        let status = SecItemAdd(query as CFDictionary, nil)
+        return SecItemAdd(query as CFDictionary, nil)
+    }
+
+    private func finishStorePassword(_ status: OSStatus) {
         guard status == errSecSuccess else {
             diag(.settings, "password_store",
                  result: "failure",
@@ -2232,10 +2262,32 @@ struct DeviceMenuItemView {
         diag(.settings, "password_store", result: "stored")
     }
 
-    func fetchPassword(warn: Bool = false) -> String? {
+    func storePassword(_ password: String) {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in
+                self?.storePassword(password)
+            }
+            return
+        }
+        guard let pw = password.data(using: .utf8) else {
+            errorModal("Failed to encode password")
+            return
+        }
+        let service = currentKeychainServiceIdentifier()
+        keychainQueue.async { [weak self] in
+            guard let self = self else { return }
+            let status = self.storePasswordData(pw, service: service)
+            DispatchQueue.main.async {
+                self.finishStorePassword(status)
+            }
+        }
+    }
+
+    /// Must be called on keychainQueue.
+    private func readPasswordOnKeychainQueue(services: [String], currentService: String) -> KeychainPasswordReadResult {
         var lastFailureStatus: OSStatus?
 
-        for service in keychainServiceIdentifiersForLookup() {
+        for service in services {
             let result = retrievePasswordData(service: service)
             if result.status == errSecItemNotFound {
                 continue
@@ -2245,29 +2297,53 @@ struct DeviceMenuItemView {
                 continue
             }
             guard let data = result.data else {
-                diag(.unlock, "password_unavailable",
-                     reason: "keychain_data_missing",
-                     result: "failure",
-                     level: .error)
-                errorModal("Failed to convert password")
-                return nil
+                return .dataMissing
             }
             guard let password = String(data: data, encoding: .utf8) else {
-                diag(.unlock, "password_unavailable",
-                     reason: "keychain_data_unreadable",
-                     result: "failure",
-                     level: .error)
-                errorModal("Stored password is unreadable", info: "The Keychain item may be corrupted. Please set the password again.")
-                return nil
+                return .dataUnreadable
             }
 
-            if service != currentKeychainServiceIdentifier() {
-                storePassword(password)
+            var migrationStoreStatus: OSStatus?
+            if service != currentService {
+                migrationStoreStatus = storePasswordData(data, service: currentService)
             }
-            return password
+            return .success(password, migrationStoreStatus: migrationStoreStatus)
         }
 
         if let status = lastFailureStatus {
+            return .failure(status)
+        }
+        return .notFound
+    }
+
+    private func finishPasswordFetch(_ readResult: KeychainPasswordReadResult) {
+        let completions = pendingPasswordFetchCompletions
+        let shouldWarn = pendingPasswordFetchShouldWarn
+        pendingPasswordFetchCompletions.removeAll()
+        pendingPasswordFetchShouldWarn = false
+        passwordFetchInFlight = false
+
+        switch readResult {
+        case .success(let password, let migrationStoreStatus):
+            if let status = migrationStoreStatus {
+                finishStorePassword(status)
+            }
+            completions.forEach { $0(password) }
+        case .dataMissing:
+            diag(.unlock, "password_unavailable",
+                 reason: "keychain_data_missing",
+                 result: "failure",
+                 level: .error)
+            errorModal("Failed to convert password")
+            completions.forEach { $0(nil) }
+        case .dataUnreadable:
+            diag(.unlock, "password_unavailable",
+                 reason: "keychain_data_unreadable",
+                 result: "failure",
+                 level: .error)
+            errorModal("Stored password is unreadable", info: "The Keychain item may be corrupted. Please set the password again.")
+            completions.forEach { $0(nil) }
+        case .failure(let status):
             diag(.unlock, "keychain_read_failed",
                  reason: "osstatus",
                  result: "failure",
@@ -2275,18 +2351,42 @@ struct DeviceMenuItemView {
                  level: .error)
             let info = SecCopyErrorMessageString(status, nil)
             errorModal("Failed to retrieve password", info: info as String? ?? "Status \(status)")
-            return nil
+            completions.forEach { $0(nil) }
+        case .notFound:
+            print("Password is not stored")
+            diag(.unlock, "password_unavailable",
+                 reason: "not_stored",
+                 result: "failure",
+                 level: .notice)
+            if shouldWarn {
+                errorModal(t("password_not_set"))
+            }
+            completions.forEach { $0(nil) }
+        }
+    }
+
+    func fetchPassword(warn: Bool = false, completion: @escaping (String?) -> Void) {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in
+                self?.fetchPassword(warn: warn, completion: completion)
+            }
+            return
         }
 
-        print("Password is not stored")
-        diag(.unlock, "password_unavailable",
-             reason: "not_stored",
-             result: "failure",
-             level: .notice)
-        if warn {
-            errorModal(t("password_not_set"))
+        pendingPasswordFetchCompletions.append(completion)
+        pendingPasswordFetchShouldWarn = pendingPasswordFetchShouldWarn || warn
+        guard !passwordFetchInFlight else { return }
+        passwordFetchInFlight = true
+
+        let services = keychainServiceIdentifiersForLookup()
+        let currentService = currentKeychainServiceIdentifier()
+        keychainQueue.async { [weak self] in
+            guard let self = self else { return }
+            let readResult = self.readPasswordOnKeychainQueue(services: services, currentService: currentService)
+            DispatchQueue.main.async {
+                self.finishPasswordFetch(readResult)
+            }
         }
-        return nil
     }
 
     func migrateLegacyDefaultsIfNeeded() {
@@ -2874,21 +2974,19 @@ struct DeviceMenuItemView {
     }
 
     func isAccessibilityPermissionGranted() -> Bool {
-        let axTrusted: Bool
         if #available(macOS 27.3, *) {
             // macOS 27.3 replaced the addable Accessibility permission with
-            // System & App Protection Override. Ask whether BLEUnlock may
-            // control all applications rather than matching AXIsProcessTrusted()
-            // (which also succeeds when only one target app is allowed).
-            axTrusted = AXIsProcessTrustedWithOptions(systemAndAppProtectionOptions(prompt: false))
-        } else {
-            axTrusted = AXIsProcessTrusted()
+            // System & App Protection Override. Accept either the new
+            // all-applications AX check or the event-posting preflight.
+            let axTrusted = AXIsProcessTrustedWithOptions(systemAndAppProtectionOptions(prompt: false))
+            let canPostEvents = CGPreflightPostEventAccess()
+            return axTrusted || canPostEvents
         }
-        guard axTrusted else { return false }
+        let axTrusted = AXIsProcessTrusted()
         if #available(macOS 10.15, *) {
-            return CGPreflightPostEventAccess()
+            return axTrusted && CGPreflightPostEventAccess()
         }
-        return true
+        return axTrusted
     }
 
     @discardableResult
@@ -3159,8 +3257,16 @@ struct DeviceMenuItemView {
         dnc.addObserver(self, selector: #selector(onScreensaverStart), name: NSNotification.Name(rawValue: "com.apple.screensaver.didstart"), object: nil)
         dnc.addObserver(self, selector: #selector(onScreensaverStop), name: NSNotification.Name(rawValue: "com.apple.screensaver.didstop"), object: nil)
 
-        if ble.unlockRSSI != ble.UNLOCK_DISABLED && !prefs.bool(forKey: "wakeWithoutUnlocking") && fetchPassword() == nil {
-            askPassword()
+        if ble.unlockRSSI != ble.UNLOCK_DISABLED && !prefs.bool(forKey: "wakeWithoutUnlocking") {
+            fetchPassword { [weak self] password in
+                guard let self = self else { return }
+                if password == nil {
+                    self.askPassword()
+                }
+                self.startPermissionRecovery(promptAccessibility: true)
+            }
+        } else {
+            startPermissionRecovery(promptAccessibility: true)
         }
         if prefs.bool(forKey: "launchAtLogin") {
             // setLaunchAtLogin may block on smd XPC; use serial queue to avoid concurrent smd calls.
@@ -3168,7 +3274,6 @@ struct DeviceMenuItemView {
                 _ = self?.setLaunchAtLogin(true, showErrors: false)
             }
         }
-        startPermissionRecovery(promptAccessibility: true)
         runAutomaticUpdateCheck()
         if prefs.bool(forKey: "pauseItunes") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in

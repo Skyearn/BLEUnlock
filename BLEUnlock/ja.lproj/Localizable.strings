@@ -55,3 +55,6 @@
 "export_diagnostics" = "診断情報を書き出す…";
 "export_diagnostics_done" = "診断情報を書き出しました";
 "export_diagnostics_failed" = "診断情報の書き出しに失敗しました";
+"system_protection_permission_title" = "BLEUnlock にこの Mac の制御を許可";
+"system_protection_permission_info" = "BLEUnlock はロック画面でキーボードイベントを送信するため、権限が必要です。\n\nmacOS 27.3 以降では、この権限は「アクセシビリティ」から「システムとアプリの保護を無視」に置き換えられました。「システム設定」>「プライバシーとセキュリティ」>「システムとアプリの保護を無視」を開き、+ をクリックして「最近の要求」から BLEUnlock を選択し、「システム保護を無視」を選んでください。\n\n「アクセシビリティ」の一覧は補助機能用のアプリ専用で、BLEUnlock を追加することはできません。許可後、BLEUnlock は権限を自動的に検出します。";
+"system_protection_open_settings" = "システム設定を開く";

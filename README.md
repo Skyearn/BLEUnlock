@@ -152,6 +152,8 @@ BLEUnlock does not try to automate this workaround. A reliable automatic solutio
 Make sure BLEUnlock is turned on in *System Preferences* > *Security & Privacy* > *Privacy* > *Accessibility*.
 If it is already on, try turning it off and on again.
 
+On macOS 27.3 and later, the addable Accessibility permission has been replaced by **System & App Protection Override**. If BLEUnlock shows the permission alert, choose *Open System Settings*, then add BLEUnlock under *Privacy & Security* > *System & App Protection Override* (from *Recently Requested*) and choose *Override System Protections*. The *Accessibility* list is only for assistive apps and cannot be used to add BLEUnlock.
+
 If it asks for permission to access its own password in Keychain, you must choose *Always Allow*, because it is needed while the screen is locked.
 
 ### "Signal is lost" occurs frequently

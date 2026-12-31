@@ -2862,16 +2862,73 @@ struct DeviceMenuItemView {
         statusItem.menu = mainMenu
     }
 
+    @available(macOS 27.3, *)
+    private func systemAndAppProtectionOptions(prompt: Bool) -> CFDictionary {
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let targetKey = kAXTrustedCheckOptionTargetBundleIdentifier as String
+        let allApplications = kAXTrustedCheckTargetAllApplications as String
+        return [
+            promptKey: prompt,
+            targetKey: allApplications
+        ] as CFDictionary
+    }
+
+    func isAccessibilityPermissionGranted() -> Bool {
+        let axTrusted: Bool
+        if #available(macOS 27.3, *) {
+            // macOS 27.3 replaced the addable Accessibility permission with
+            // System & App Protection Override. Ask whether BLEUnlock may
+            // control all applications rather than matching AXIsProcessTrusted()
+            // (which also succeeds when only one target app is allowed).
+            axTrusted = AXIsProcessTrustedWithOptions(systemAndAppProtectionOptions(prompt: false))
+        } else {
+            axTrusted = AXIsProcessTrusted()
+        }
+        guard axTrusted else { return false }
+        if #available(macOS 10.15, *) {
+            return CGPreflightPostEventAccess()
+        }
+        return true
+    }
+
     @discardableResult
     func checkAccessibility(showPrompt: Bool = true) -> Bool {
-        let trusted: Bool
-        if showPrompt {
-            let key = kAXTrustedCheckOptionPrompt.takeRetainedValue() as String
-            trusted = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-        } else {
-            trusted = AXIsProcessTrusted()
+        let granted = isAccessibilityPermissionGranted()
+        if !granted && showPrompt {
+            // Defer so a status-menu action can finish closing before a system
+            // prompt or the System Settings guidance alert is shown.
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self,
+                      self.requiresAccessibilityPermission(),
+                      !self.isAccessibilityPermissionGranted() else { return }
+                self.requestAccessibilityPermission()
+            }
         }
-        if !trusted && showPrompt {
+        return granted
+    }
+
+    func requestAccessibilityPermission() {
+        guard !isAccessibilityPermissionGranted() else { return }
+
+        if #available(macOS 27.3, *) {
+            diag(.permissions, "permission_request",
+                 reason: "system_app_protection",
+                 result: "requested")
+            NSApp.activate(ignoringOtherApps: true)
+            _ = AXIsProcessTrustedWithOptions(systemAndAppProtectionOptions(prompt: true))
+            _ = CGRequestPostEventAccess()
+            // On macOS 27.3 and later the request may only register BLEUnlock
+            // under Recently Requested instead of showing an automatic dialog.
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, !self.isAccessibilityPermissionGranted() else { return }
+                self.showSystemAndAppProtectionGuidance()
+            }
+            return
+        }
+
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let trusted = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+        if !trusted {
             // Sometimes Prompt option above doesn't work.
             // Actually trying to send key may open that dialog.
             let src = CGEventSource(stateID: .hidSystemState)
@@ -2880,10 +2937,37 @@ struct DeviceMenuItemView {
             CGEvent(keyboardEventSource: src, virtualKey: 63, keyDown: false)?.post(tap: .cghidEventTap)
         }
         if #available(macOS 10.15, *) {
-            let canPostEvents = showPrompt ? CGRequestPostEventAccess() : CGPreflightPostEventAccess()
-            return trusted && canPostEvents
+            _ = CGRequestPostEventAccess()
         }
-        return trusted
+    }
+
+    @available(macOS 27.3, *)
+    func showSystemAndAppProtectionGuidance() {
+        diag(.permissions, "permission_guidance",
+             reason: "system_app_protection",
+             result: "shown")
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = t("system_protection_permission_title")
+        alert.informativeText = t("system_protection_permission_info")
+        alert.addButton(withTitle: t("system_protection_open_settings"))
+        alert.addButton(withTitle: t("cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            openAccessibilitySettings()
+        }
+    }
+
+    func openAccessibilitySettings() {
+        let candidates = [
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        ]
+        for candidate in candidates {
+            if let url = URL(string: candidate), NSWorkspace.shared.open(url) {
+                return
+            }
+        }
     }
 
     func requiresAccessibilityPermission() -> Bool {

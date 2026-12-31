@@ -45,3 +45,6 @@
 "export_diagnostics" = "Exportera diagnostik…";
 "export_diagnostics_done" = "Diagnostik exporterad";
 "export_diagnostics_failed" = "Det gick inte att exportera diagnostik";
+"system_protection_permission_title" = "Tillåt BLEUnlock att styra den här datorn";
+"system_protection_permission_info" = "BLEUnlock behöver behörighet att skicka tangentbordshändelser när skärmen är låst.\n\nmacOS 27.3 och senare använder Förbigå skydd för system och appar i stället för Hjälpmedel för den här behörigheten. Öppna Systeminställningar > Sekretess och säkerhet > Förbigå skydd för system och appar, klicka på +, välj BLEUnlock under Senast begärda och välj sedan Förbigå systemskydd.\n\nListan Hjälpmedel är endast för hjälpappar och kan inte användas för att lägga till BLEUnlock. BLEUnlock upptäcker behörigheten automatiskt när den har beviljats.";
+"system_protection_open_settings" = "Öppna Systeminställningar";

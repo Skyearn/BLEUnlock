@@ -151,7 +151,9 @@ BLEUnlock 不会尝试自动处理这个场景。可靠的自动方案需要额�
 确认 BLEUnlock 已在 *系统设置* / *系统偏好设置* > *隐私与安全性* > *辅助功能* 中启用。
 如果已经启用，尝试先关闭再重新开启。
 
-在 macOS 27.3 及更高版本中，此类权限已从「辅助功能」独立出来。BLEUnlock 需要在锁屏界面模拟输入以完成自动解锁，因此需要**「系统与 App 保护覆盖」**权限。如果 BLEUnlock 弹出权限提示，请选择 *打开系统设置*，然后前往**「系统设置」 > 「隐私与安全性」 > 「系统与 App 保护覆盖」**，点击 + 添加 BLEUnlock，并选择「覆盖系统保护」以允许全局锁屏控制。
+在 macOS 27.3 及更高版本中，该权限已从「辅助功能」中独立出来。BLEUnlock 需要在锁屏界面模拟输入以完成自动解锁，因此需要**「系统与 App 保护覆盖」**权限。如果 BLEUnlock 弹出权限提示，请选择 *打开系统设置*，然后前往**「系统设置」 > 「隐私与安全性」 > 「系统与 App 保护覆盖」**，点击 + 添加 BLEUnlock，并选择「覆盖系统保护」以允许全局锁屏控制。
+
+感谢 [@NGshiyu](https://github.com/NGshiyu) 在 [PR #28](https://github.com/Skyearn/BLEUnlock/pull/28) 中对 macOS 27.3 新版权限行为的排查。
 
 如果系统弹出访问钥匙串中密码的对话框，必须选择 **始终允许**，否则在锁屏时无法自动读取密码。
 
@@ -295,6 +297,7 @@ do shell script "/usr/local/bin/ffmpeg -f avfoundation -r 30 -i 0 -frames:v 1 -y
 - [alonewolfx2](https://github.com/alonewolfx2): 土耳其语本地化
 - [wernjie](https://github.com/wernjie): 唤醒时不解锁
 - [tokfrans03](https://github.com/tokfrans03): 语言修正
+- [NGshiyu](https://github.com/NGshiyu): 诊断信息导出的需求启发与 macOS 27.3 权限问题排查（PR #28）
 
 图标基于 materialdesignicons.com 提供的 SVG 文件制作，
 原始设计由 Google LLC 提供，遵循 Apache License 2.0。

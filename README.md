@@ -152,7 +152,9 @@ BLEUnlock does not try to automate this workaround. A reliable automatic solutio
 Make sure BLEUnlock is turned on in *System Preferences* > *Security & Privacy* > *Privacy* > *Accessibility*.
 If it is already on, try turning it off and on again.
 
-On macOS 27.3 and later, this permission is separate from Accessibility. BLEUnlock needs **System & App Protection Override** to simulate input on the lock screen and unlock automatically. If BLEUnlock shows the permission alert, choose *Open System Settings*, then go to *Privacy & Security* > *System & App Protection Override*, click + to add BLEUnlock, and choose *Override System Protections* to allow global lock-screen control.
+On macOS 27.3 and later, this permission is now a separate permission from Accessibility. BLEUnlock needs **System & App Protection Override** to simulate input on the lock screen and unlock automatically. If BLEUnlock shows the permission alert, choose *Open System Settings*, then go to *Privacy & Security* > *System & App Protection Override*, click + to add BLEUnlock, and choose *Override System Protections* to allow global lock-screen control.
+
+Thanks to [@NGshiyu](https://github.com/NGshiyu) for investigating the macOS 27.3 permission behavior in [PR #28](https://github.com/Skyearn/BLEUnlock/pull/28).
 
 If it asks for permission to access its own password in Keychain, you must choose *Always Allow*, because it is needed while the screen is locked.
 
@@ -297,6 +299,7 @@ Thank you to Takeshi Sone for the original project, and to everyone who contribu
 - [alonewolfx2](https://github.com/alonewolfx2): Turkish localization
 - [wernjie](https://github.com/wernjie): Wake without Unlocking
 - [tokfrans03](https://github.com/tokfrans03): Language fixes
+- [NGshiyu](https://github.com/NGshiyu): Diagnostics export inspiration and macOS 27.3 permission investigation (PR #28)
 
 
 Icons are based on SVGs downloaded from materialdesignicons.com.

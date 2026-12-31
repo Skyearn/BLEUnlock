@@ -45,6 +45,6 @@
 "export_diagnostics" = "Eksporter diagnoseinformasjon…";
 "export_diagnostics_done" = "Diagnoseinformasjon eksportert";
 "export_diagnostics_failed" = "Kunne ikke eksportere diagnoseinformasjon";
-"system_protection_permission_title" = "Tillat BLEUnlock å styre denne Mac-en";
-"system_protection_permission_info" = "BLEUnlock trenger tillatelse til å sende tastaturhendelser mens skjermen er låst.\n\nmacOS 27.3 og nyere bruker Tilsidesettelse av system- og appbeskyttelse i stedet for Tilgjengelighet for denne tillatelsen. Åpne Systeminnstillinger > Personvern og sikkerhet > Tilsidesettelse av system- og appbeskyttelse, klikk på +, velg BLEUnlock under Nylig forespurt, og velg deretter Tilsidesett systembeskyttelser.\n\nListen Tilgjengelighet er kun for hjelpeapper og kan ikke brukes til å legge til BLEUnlock. BLEUnlock oppdager automatisk tillatelsen når den er gitt.";
+"system_protection_permission_title" = "Tillatelse til «Tilsidesettelse av system- og appbeskyttelse» kreves";
+"system_protection_permission_info" = "BLEUnlock må simulere inndata på låseskjermen for å låse opp automatisk.\n\nFra macOS 27.3 er denne tillatelsen atskilt fra Tilgjengelighet. Gå til Systeminnstillinger > Personvern og sikkerhet > Tilsidesettelse av system- og appbeskyttelse, klikk på + for å legge til BLEUnlock, og velg Tilsidesett systembeskyttelser for å tillate global styring av låseskjermen.\n\nNår godkjenningen er fullført, oppdager BLEUnlock den automatisk og fortsetter.";
 "system_protection_open_settings" = "Åpne Systeminnstillinger";

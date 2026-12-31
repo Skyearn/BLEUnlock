@@ -71,6 +71,6 @@
 "export_diagnostics" = "Export Diagnostics…";
 "export_diagnostics_done" = "Diagnostics exported";
 "export_diagnostics_failed" = "Failed to Export Diagnostics";
-"system_protection_permission_title" = "Allow BLEUnlock to Control This Mac";
-"system_protection_permission_info" = "BLEUnlock needs permission to send keyboard events while the screen is locked.\n\nmacOS 27.3 and later uses System & App Protection Override instead of Accessibility for this permission. Open System Settings > Privacy & Security > System & App Protection Override, click +, choose BLEUnlock from Recently Requested, then choose Override System Protections.\n\nThe Accessibility list is only for assistive apps and cannot be used to add BLEUnlock. BLEUnlock will detect the permission automatically after it is granted.";
+"system_protection_permission_title" = "“System & App Protection Override” Permission Required";
+"system_protection_permission_info" = "BLEUnlock needs to simulate input on the lock screen to unlock automatically.\n\nStarting with macOS 27.3, this permission is separate from Accessibility. Go to System Settings > Privacy & Security > System & App Protection Override, click + to add BLEUnlock, and choose Override System Protections to allow global lock-screen control.\n\nAfter authorization, BLEUnlock will detect it automatically and continue running.";
 "system_protection_open_settings" = "Open System Settings";

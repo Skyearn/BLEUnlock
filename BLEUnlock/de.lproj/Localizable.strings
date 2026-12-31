@@ -45,6 +45,6 @@
 "export_diagnostics" = "Diagnoseinformationen exportieren…";
 "export_diagnostics_done" = "Diagnoseinformationen exportiert";
 "export_diagnostics_failed" = "Diagnoseinformationen konnten nicht exportiert werden";
-"system_protection_permission_title" = "BLEUnlock erlauben, diesen Mac zu steuern";
-"system_protection_permission_info" = "BLEUnlock benötigt die Berechtigung, um bei gesperrtem Bildschirm Tastaturereignisse zu senden.\n\nAb macOS 27.3 wird dafür „Umgehen von Schutzfunktionen für System und Apps“ anstelle von „Bedienungshilfen“ verwendet. Öffne Systemeinstellungen > Datenschutz & Sicherheit > Umgehen von Schutzfunktionen für System und Apps, klicke auf +, wähle BLEUnlock unter „Zuletzt angefordert“ und wähle dann „Schutzfunktionen des Systems umgehen“.\n\nDie Liste „Bedienungshilfen“ ist nur für Assistenz-Apps vorgesehen; BLEUnlock kann dort nicht hinzugefügt werden. BLEUnlock erkennt die Berechtigung danach automatisch.";
+"system_protection_permission_title" = "Berechtigung „Umgehen von Schutzfunktionen für System und Apps“ erforderlich";
+"system_protection_permission_info" = "BLEUnlock muss Eingaben auf dem Sperrbildschirm simulieren, um automatisch zu entsperren.\n\nAb macOS 27.3 ist diese Berechtigung nicht mehr Teil der Bedienungshilfen. Öffne Systemeinstellungen > Datenschutz & Sicherheit > Umgehen von Schutzfunktionen für System und Apps, klicke auf +, um BLEUnlock hinzuzufügen, und wähle „Schutzfunktionen des Systems umgehen“, um die globale Steuerung des Sperrbildschirms zu erlauben.\n\nNach der Autorisierung erkennt BLEUnlock die Berechtigung automatisch und wird weiter ausgeführt.";
 "system_protection_open_settings" = "Systemeinstellungen öffnen";

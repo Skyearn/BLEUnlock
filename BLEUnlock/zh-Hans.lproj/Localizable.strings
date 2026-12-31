@@ -71,6 +71,6 @@
 "export_diagnostics" = "导出诊断信息…";
 "export_diagnostics_done" = "诊断信息已导出";
 "export_diagnostics_failed" = "导出诊断信息失败";
-"system_protection_permission_title" = "允许 BLEUnlock 控制这台 Mac";
-"system_protection_permission_info" = "BLEUnlock 需要在锁屏时发送键盘事件，以输入密码或触发 Apple Watch 解锁。\n\nmacOS 27.3 及更高版本使用「系统与App保护覆盖」权限替代了原来的「无障碍」权限。请打开「系统设置」>「隐私与安全性」>「系统与App保护覆盖」，点击 +，从「最近请求」中选择 BLEUnlock，然后选择「覆盖系统保护」。\n\n「无障碍」列表仅用于辅助功能 App，无法在其中添加 BLEUnlock。授权后 BLEUnlock 会自动检测到权限变化。";
+"system_protection_permission_title" = "需要「系统与 App 保护覆盖」权限";
+"system_protection_permission_info" = "BLEUnlock 需要在锁屏界面模拟输入以完成自动解锁。\n\n自 macOS 27.3 起，此类权限已从「辅助功能」独立出来。请前往「系统设置」>「隐私与安全性」>「系统与 App 保护覆盖」，点击 + 添加 BLEUnlock，并选择「覆盖系统保护」以允许全局锁屏控制。\n\n完成授权后，BLEUnlock 会自动识别并继续运行。";
 "system_protection_open_settings" = "打开系统设置";

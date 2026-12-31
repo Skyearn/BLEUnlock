@@ -45,6 +45,6 @@
 "export_diagnostics" = "Tanılama Bilgilerini Dışa Aktar…";
 "export_diagnostics_done" = "Tanılama bilgileri dışa aktarıldı";
 "export_diagnostics_failed" = "Tanılama bilgileri dışa aktarılamadı";
-"system_protection_permission_title" = "BLEUnlock'un Bu Mac'i Denetlemesine İzin Ver";
-"system_protection_permission_info" = "BLEUnlock'un ekran kilitliyken klavye olayları göndermek için izne ihtiyacı vardır.\n\nmacOS 27.3 ve sonrası bu izin için Erişilebilirlik yerine Sistem ve Uygulama Korumasını Geçersiz Kılma'yı kullanır. Sistem Ayarları > Gizlilik ve Güvenlik > Sistem ve Uygulama Korumasını Geçersiz Kılma bölümünü açın, + düğmesine tıklayın, Son İsteyenler altından BLEUnlock'u seçin ve ardından Sistem Korumalarını Geçersiz Kıl'ı seçin.\n\nErişilebilirlik listesi yalnızca yardımcı uygulamalar içindir ve BLEUnlock buraya eklenemez. İzin verildikten sonra BLEUnlock izni otomatik olarak algılar.";
+"system_protection_permission_title" = "“Sistem ve Uygulama Korumasını Geçersiz Kılma” İzni Gerekli";
+"system_protection_permission_info" = "BLEUnlock'un otomatik olarak kilidini açmak için kilit ekranında girişi simüle etmesi gerekir.\n\nmacOS 27.3'ten itibaren bu izin Erişilebilirlik'ten ayrılmıştır. Sistem Ayarları > Gizlilik ve Güvenlik > Sistem ve Uygulama Korumasını Geçersiz Kılma bölümüne gidin, BLEUnlock'u eklemek için + düğmesine tıklayın ve genel kilit ekranı denetimine izin vermek için Sistem Korumalarını Geçersiz Kıl'ı seçin.\n\nYetkilendirme tamamlandığında BLEUnlock bunu otomatik olarak algılar ve çalışmaya devam eder.";
 "system_protection_open_settings" = "Sistem Ayarlarını Aç";

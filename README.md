@@ -80,11 +80,15 @@ On the first launch, it asks for the following permissions, which you must grant
 Permission | Description
 -----------|---
 Bluetooth | Obviously, Bluetooth access is required. Choose *OK*.
-Accessibility | This is required to unlock the locked screen and to post input events when the optional Apple Watch unlock trigger is used. Click *Open System Preferences*, click the lock icon on the bottom left to unlock, and turn on BLEUnlock.
+Accessibility / System & App Protection Override | Required to unlock the locked screen and to post input events when the optional Apple Watch unlock trigger is used. The permission name and location depend on your macOS version; see the note below.
 Keychain | (Not always asked) If asked, you have to choose **Always Allow** because it is required while the screen is locked.
 Notification | (Optional) BLEUnlock shows a message on the lock screen when it locks the screen. It is helpful to know if it's working properly. Additionally, to see the message on the lock screen, you need to set *Show previews* to *always* in the *Notification* preference pane. 
 
 > NOTE: The number of permissions required increases with each version of macOS, so if you are using an older OS, you may not be asked for one or more permissions.
+
+On earlier macOS versions, this permission is part of *Accessibility*. On macOS 27.3 and later, it is now independent from Accessibility. BLEUnlock needs **System & App Protection Override** to simulate input on the lock screen and unlock automatically. If BLEUnlock shows the permission alert, choose *Open System Settings*, then go to *Privacy & Security* > *System & App Protection Override*, click + to add BLEUnlock, and choose *Override System Protections* to allow global lock-screen control.
+
+Thanks to [@NGshiyu](https://github.com/NGshiyu) for investigating the macOS 27.3 permission behavior in [PR #28](https://github.com/Skyearn/BLEUnlock/pull/28).
 
 Then it asks your login password to unlock the lock screen.
 It will be stored safely in Keychain. 
@@ -149,12 +153,7 @@ BLEUnlock does not try to automate this workaround. A reliable automatic solutio
 
 ### It fails to unlock
 
-Make sure BLEUnlock is turned on in *System Preferences* > *Security & Privacy* > *Privacy* > *Accessibility*.
-If it is already on, try turning it off and on again.
-
-On macOS 27.3 and later, this permission is now a separate permission from Accessibility. BLEUnlock needs **System & App Protection Override** to simulate input on the lock screen and unlock automatically. If BLEUnlock shows the permission alert, choose *Open System Settings*, then go to *Privacy & Security* > *System & App Protection Override*, click + to add BLEUnlock, and choose *Override System Protections* to allow global lock-screen control.
-
-Thanks to [@NGshiyu](https://github.com/NGshiyu) for investigating the macOS 27.3 permission behavior in [PR #28](https://github.com/Skyearn/BLEUnlock/pull/28).
+Make sure the required permission is enabled as described in *Setting up*. On macOS 27.3 and later this is *System & App Protection Override*; on earlier versions it is handled under *Accessibility*. If it is already on, try turning it off and on again.
 
 If it asks for permission to access its own password in Keychain, you must choose *Always Allow*, because it is needed while the screen is locked.
 

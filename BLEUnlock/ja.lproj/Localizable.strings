@@ -56,5 +56,5 @@
 "export_diagnostics_done" = "診断情報を書き出しました";
 "export_diagnostics_failed" = "診断情報の書き出しに失敗しました";
 "system_protection_permission_title" = "「システムとアプリの保護を無視」の権限が必要です";
-"system_protection_permission_info" = "BLEUnlock は自動アンロックのためにロック画面で入力をシミュレートする必要があります。\n\nmacOS 27.3 以降、この権限は「アクセシビリティ」から独立しました。「システム設定」>「プライバシーとセキュリティ」>「システムとアプリの保護を無視」に移動し、+ をクリックして BLEUnlock を追加し、「システム保護を無視」を選択して、ロック画面全体の制御を許可してください。\n\n許可が完了すると、BLEUnlock は自動的に認識して処理を続行します。";
+"system_protection_permission_info" = "BLEUnlock は自動アンロックのためにロック画面で入力をシミュレートする必要があります。\n\nmacOS 27.3 以降、この権限は「アクセシビリティ」から独立しました。「システム設定」 > 「プライバシーとセキュリティ」 > 「システムとアプリの保護を無視」に移動し、+ をクリックして BLEUnlock を追加し、「システム保護を無視」を選択して、ロック画面全体の制御を許可してください。\n\n許可が完了すると、BLEUnlock は自動的に認識して処理を続行します。";
 "system_protection_open_settings" = "システム設定を開く";

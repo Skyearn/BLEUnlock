@@ -1,11 +1,12 @@
 # Release Notes
 
-## Unreleased
+## 1.14.7
 
 - **Feat:** Added **Export Diagnostics…** to the menu. Key state transitions (Bluetooth, sleep/wake, device presence, lock, unlock attempts, permissions, and settings changes) are written to macOS Unified Logging and kept in a bounded in-memory ring buffer. Exporting writes a single `.log` file with app/OS metadata, current settings, anonymized device references, and recent events; no log file is written unless exported. Passwords, Keychain data, script contents, device names, MAC addresses, and UUIDs are never included.
 - **Fix:** `Wake on Proximity` no longer requires RSSI unlocking to be enabled. When unlocking is disabled, the lock RSSI remains the proximity threshold, so users who rely on the macOS Apple Watch unlock can still have BLEUnlock wake the display.
 - **Fix:** Removed the "Use Screensaver to Lock" option. BLEUnlock now always uses the system lock screen, avoiding mismatched password-field handling on newer macOS screensavers.
 - **Fix:** Updated permission handling for macOS 27.3 and later, where System & App Protection Override replaces the addable Accessibility permission. BLEUnlock now checks and requests control of all applications using the new Accessibility APIs and guides users to System Settings when the permission is missing; earlier macOS versions keep the existing flow.
+- **Fix:** Keychain reads and writes now run on a dedicated serial background queue with main-thread callbacks, preventing macOS Keychain authorization prompts from blocking the main thread or freezing the menu bar. Concurrent password reads are coalesced, and lock state is revalidated before typing.
 - **Build:** Added regression checks for the wake-on-proximity policy and diagnostics log export, and wired the diagnostics tests into CI.
 
 ## 1.14.6

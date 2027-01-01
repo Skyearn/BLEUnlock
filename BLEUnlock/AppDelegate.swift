@@ -1,4 +1,5 @@
 import Cocoa
+import Darwin
 import CoreGraphics
 import ServiceManagement
 import UserNotifications
@@ -35,6 +36,26 @@ private enum KeychainPasswordReadResult {
     case dataUnreadable
     case failure(OSStatus)
     case notFound
+}
+
+/// macOS 27.3 added these ApplicationServices symbols. Resolve them at runtime
+/// so the project still compiles with older Xcode SDKs used by CI runners.
+private enum SystemAndAppProtectionSupport {
+    static let symbols: (targetKey: String, allApplications: String)? = {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        guard version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3) else {
+            return nil
+        }
+        guard let handle = dlopen(nil, RTLD_LAZY) else { return nil }
+        defer { dlclose(handle) }
+        guard let targetPointer = dlsym(handle, "kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let allApplicationsPointer = dlsym(handle, "kAXTrustedCheckTargetAllApplications") else {
+            return nil
+        }
+        let targetKey = targetPointer.assumingMemoryBound(to: CFString.self).pointee as String
+        let allApplications = allApplicationsPointer.assumingMemoryBound(to: CFString.self).pointee as String
+        return (targetKey, allApplications)
+    }()
 }
 
 enum ManagedMediaApp: String, CaseIterable, Hashable {
@@ -2962,24 +2983,27 @@ struct DeviceMenuItemView {
         statusItem.menu = mainMenu
     }
 
-    @available(macOS 27.3, *)
-    private func systemAndAppProtectionOptions(prompt: Bool) -> CFDictionary {
+    private func systemAndAppProtectionOptions(prompt: Bool) -> CFDictionary? {
+        guard let symbols = SystemAndAppProtectionSupport.symbols else { return nil }
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        let targetKey = kAXTrustedCheckOptionTargetBundleIdentifier as String
-        let allApplications = kAXTrustedCheckTargetAllApplications as String
         return [
             promptKey: prompt,
-            targetKey: allApplications
+            symbols.targetKey: symbols.allApplications
         ] as CFDictionary
     }
 
     func isAccessibilityPermissionGranted() -> Bool {
-        if #available(macOS 27.3, *) {
+        if let options = systemAndAppProtectionOptions(prompt: false) {
             // macOS 27.3 replaced the addable Accessibility permission with
             // System & App Protection Override. Accept either the new
             // all-applications AX check or the event-posting preflight.
-            let axTrusted = AXIsProcessTrustedWithOptions(systemAndAppProtectionOptions(prompt: false))
-            let canPostEvents = CGPreflightPostEventAccess()
+            let axTrusted = AXIsProcessTrustedWithOptions(options)
+            let canPostEvents: Bool
+            if #available(macOS 10.15, *) {
+                canPostEvents = CGPreflightPostEventAccess()
+            } else {
+                canPostEvents = true
+            }
             return axTrusted || canPostEvents
         }
         let axTrusted = AXIsProcessTrusted()
@@ -3008,13 +3032,15 @@ struct DeviceMenuItemView {
     func requestAccessibilityPermission() {
         guard !isAccessibilityPermissionGranted() else { return }
 
-        if #available(macOS 27.3, *) {
+        if let options = systemAndAppProtectionOptions(prompt: true) {
             diag(.permissions, "permission_request",
                  reason: "system_app_protection",
                  result: "requested")
             NSApp.activate(ignoringOtherApps: true)
-            _ = AXIsProcessTrustedWithOptions(systemAndAppProtectionOptions(prompt: true))
-            _ = CGRequestPostEventAccess()
+            _ = AXIsProcessTrustedWithOptions(options)
+            if #available(macOS 10.15, *) {
+                _ = CGRequestPostEventAccess()
+            }
             // On macOS 27.3 and later the request may only register BLEUnlock
             // under Recently Requested instead of showing an automatic dialog.
             DispatchQueue.main.async { [weak self] in
@@ -3039,7 +3065,6 @@ struct DeviceMenuItemView {
         }
     }
 
-    @available(macOS 27.3, *)
     func showSystemAndAppProtectionGuidance() {
         diag(.permissions, "permission_guidance",
              reason: "system_app_protection",
